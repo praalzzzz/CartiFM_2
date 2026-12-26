@@ -31,6 +31,13 @@ export const env = {
   SESSION_TTL: int(process.env.SESSION_TTL, 60 * 60 * 24 * 30),
   OWNER_USERNAME: (process.env.OWNER_USERNAME || 'prlz').toLowerCase(),
   OWNER_SETUP_TOKEN: process.env.OWNER_SETUP_TOKEN || '',
+  /**
+   * Deliberate, configuration-only path for ephemeral deployments (the Vercel demo tier
+   * re-seeds SQLite per instance, so a token claim would be lost on the next cold start).
+   * When set, boot ensures the OWNER_USERNAME account exists with the owner role and this
+   * password. Never a per-request elevation path: users cannot call it.
+   */
+  OWNER_BOOTSTRAP_PASSWORD: process.env.OWNER_BOOTSTRAP_PASSWORD || '',
   TRACKER_1_ID: process.env.TRACKER_1_ID || '1Irtfvymu26CShYowLMMfD-rM0o9CJqE6-BBSlYsAaF4',
   TRACKER_2_ID: process.env.TRACKER_2_ID || '1ivoRJskby8zykhH_szifY4a1HIQCTnVh6c2WfIfMbkM',
   SYNC_ON_BOOT: bool(process.env.SYNC_ON_BOOT, false),

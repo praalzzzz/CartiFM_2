@@ -193,8 +193,27 @@ try {
  * resolved paths, which env keys are present (booleans) and the boot failure, if any.
  */
 app.get(['/api/_diag', '/_diag'], (req, res) => {
-  const wantStack = req.query.stack === '1';
-  res.status(bootReport.ok ? 200 : 503);
+  // Always 200: proxies and monitors treat a 5xx as "no body", which is exactly when the
+  // report matters. The verdict lives in the `boot` row / `ok` field.
+  res.status(200);
+  if (req.query.format === 'text') {
+    res.type('text/plain; charset=utf-8');
+    return res.send(
+      [
+        `service    ${SERVICE_VERSION}`,
+        `node       ${process.version}`,
+        `mode       ${SERVERLESS ? 'serverless' : 'long-lived'}`,
+        `boot       ${bootReport.ok ? 'ok' : `FAILED at ${bootReport.step}`}${bootReport.error ? `: ${bootReport.error}` : ''}`,
+        `root       ${ROOT_DIR}`,
+        `data dir   ${env.DATA_DIR} (${fs.existsSync(env.DATA_DIR) ? 'present' : 'missing'})`,
+        `seed file  ${path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')} (${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : 'missing'})`,
+        `db         ${env.DB_PATH} (${fs.existsSync(env.DB_PATH) ? 'written' : 'not created'})`,
+        `upload dir ${env.UPLOAD_DIR}`,
+        `catalog    ${JSON.stringify(catalogStats())}`,
+        `env        JWT_SECRET=${Boolean(process.env.JWT_SECRET)} OWNER_SETUP_TOKEN=${Boolean(env.OWNER_SETUP_TOKEN)} CARTIFM_ROOT=${Boolean(process.env.CARTIFM_ROOT)} DB_PATH=${Boolean(process.env.DB_PATH)}`,
+      ].join('\n'),
+    );
+  }
   res.format({
     html: () =>
       res.send(

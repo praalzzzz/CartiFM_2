@@ -16,6 +16,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { all, get, run } from './db.ts';
 import { env } from './env.ts';
 import { jsonParse } from './lib/util.ts';
+import { audit } from './settings.ts';
 
 export type Role = 'owner' | 'admin' | 'announcer' | 'moderator' | 'supporter' | 'veteran' | 'member';
 
@@ -192,6 +193,39 @@ export function ensureOwnerSetup(log: (msg: string) => void = console.log): {
   const owner = get('SELECT * FROM users WHERE username = ? AND deleted_at IS NULL', env.OWNER_USERNAME);
   const isOwner = !!owner && owner.role === 'owner' && !!owner.is_owner;
   if (isOwner) return { needsClaim: false, ownerExists: true };
+
+  // Deployment-configured bootstrap (see env.OWNER_BOOTSTRAP_PASSWORD). Only ever runs on the
+  // server, only for OWNER_USERNAME, and only while no owner exists.
+  if (env.OWNER_BOOTSTRAP_PASSWORD) {
+    if (!owner) {
+      run(
+        `INSERT INTO users (username, email, password_hash, display_name, role, is_owner, bio)
+         VALUES (?, NULL, ?, ?, 'owner', 1, 'CartiFM owner')`,
+        env.OWNER_USERNAME,
+        hashPassword(env.OWNER_BOOTSTRAP_PASSWORD),
+        env.OWNER_USERNAME,
+      );
+      const created = get('SELECT * FROM users WHERE username = ?', env.OWNER_USERNAME);
+      run("UPDATE owner_setup SET used_at = datetime('now') WHERE used_at IS NULL");
+      audit({ actorId: created.id, action: 'owner.bootstrap.create', entity: 'user', entityId: created.id });
+      log(`[cartifm] owner account "${env.OWNER_USERNAME}" created from OWNER_BOOTSTRAP_PASSWORD`);
+      return { needsClaim: false, ownerExists: true };
+    }
+    // An account with that username already exists: promote it only if it proves it is the
+    // same person, by presenting the configured password.
+    if (checkPassword(env.OWNER_BOOTSTRAP_PASSWORD, owner.password_hash)) {
+      run("UPDATE users SET role = 'owner', is_owner = 1, updated_at = datetime('now') WHERE id = ?", owner.id);
+      run("UPDATE owner_setup SET used_at = datetime('now') WHERE used_at IS NULL");
+      audit({ actorId: owner.id, action: 'owner.bootstrap.promote', entity: 'user', entityId: owner.id });
+      log(`[cartifm] existing account "${env.OWNER_USERNAME}" promoted to owner (password matched)`);
+      return { needsClaim: false, ownerExists: true };
+    }
+    log(
+      `[cartifm] "${env.OWNER_USERNAME}" exists but does not match OWNER_BOOTSTRAP_PASSWORD — ` +
+        'owner access still requires the one-time setup token.',
+    );
+    return { needsClaim: true, ownerExists: true };
+  }
 
   const active = get('SELECT * FROM owner_setup WHERE used_at IS NULL ORDER BY id DESC LIMIT 1');
   if (active) return { needsClaim: true, ownerExists: false };
