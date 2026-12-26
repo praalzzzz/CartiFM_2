@@ -1,0 +1,51 @@
+name: Probe deployment
+
+# Diagnostic tool: fetches a deployed CartiFM instance and reports the raw status, content type
+# and body of /api/health and /api/_diag into the job summary and annotations. Useful when a
+# hosted instance answers 500 and the platform hides the body.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Deployment origin to probe (https://…)'
+        required: true
+        default: 'https://cartifm-praalzzzzs-projects.vercel.app'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Fetch health + diagnostics
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        env:
+          BASE: ${{ github.event.inputs.base_url }}
+        run: |
+          set -uo pipefail
+          report="${RUNNER_TEMP}/probe.txt"
+          : > "$report"
+          for path in "/api/health" "/api/_diag?format=text" "/api/_diag" "/"; do
+            url="${BASE%/}${path}"
+            code=$(curl -sS -o "${RUNNER_TEMP}/body" -w '%{http_code}' --max-time 30 "$url" || echo "000")
+            ctype=$(curl -sSI --max-time 30 "$url" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print $2; exit}')
+            {
+              echo "=== GET $url -> HTTP $code (content-type: ${ctype:-unknown})"
+              head -c 4000 "${RUNNER_TEMP}/body"
+              echo
+              echo
+            } >> "$report"
+          done
+          cat "$report"
+
+          # Annotations are readable through the API, so the body survives even when the
+          # job log is not downloadable.
+          first_line=$(grep -m1 '=== GET' "$report" | tr '\n' ' ')
+          snippet=$(head -c 900 "$report" | tr '\n' ' ' | sed 's/%/%25/g')
+          echo "::error title=probe::$snippet"
+          echo "### Probe of ${BASE}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          head -c 6000 "$report" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "first: $first_line"
