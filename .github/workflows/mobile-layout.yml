@@ -15,6 +15,7 @@ on:
     branches: [main]
     paths:
       - 'apps/web/src/**'
+      - 'scripts/checks/**'
       - 'scripts/checks/mobile-layout.mjs'
       - '.github/workflows/mobile-layout.yml'
 
@@ -75,6 +76,27 @@ jobs:
             echo '### Mobile layout'
             echo '```'
             cat /tmp/layout.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+        env:
+          INPUT_BASE: ${{ github.event.inputs.base_url }}
+
+      - name: Auth flow through the UI
+        run: |
+          set +e
+          BASE_URL=${INPUT_BASE:-http://127.0.0.1:4000} node scripts/checks/ui-flow.mjs --shots shots 2>&1 | tee /tmp/ui-flow.txt
+          code=${PIPESTATUS[0]}
+          snippet=$(tail -c 1200 /tmp/ui-flow.txt | tr '\n' ' ' | sed 's/%/%25/g')
+          if [ "$code" -eq 0 ]; then
+            echo "::notice title=ui auth flow::$snippet"
+          else
+            echo "::error title=ui auth flow::$snippet"
+          fi
+          {
+            echo '### UI auth flow'
+            echo '```'
+            cat /tmp/ui-flow.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $code

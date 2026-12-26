@@ -10,6 +10,10 @@ Use this before calling any change "done". It mirrors the rules this project is 
       403 permission boundaries.
 - [ ] `npm run smoke:ui` — every route renders with no runtime errors.
 - [ ] `npm run build -w @cartifm/web` — production bundle builds.
+- [ ] `npm run build:serverless` — the Vercel bundle builds, reports the seed snapshot size, and
+      `node api/_bundle.mjs`-adjacent smoke (`CARTIFM_NO_LISTEN=1`) still exports `app`.
+- [ ] Any change touching `apps/web/src/styles.css` is measured, not eyeballed:
+      `BASE_URL=… node scripts/checks/mobile-layout.mjs` (or dispatch **Mobile layout**).
 - [ ] Click through the feature you changed: no dead buttons, no controls that silently no-op.
 - [ ] Check the browser console and the server log for new warnings/errors.
 
@@ -44,6 +48,17 @@ Use this before calling any change "done". It mirrors the rules this project is 
 - [ ] Never claim a binary exists (`.exe`, `.ipa`, `.apk`) unless it was built and verified.
 - [ ] Never claim data is not stored when caches/downloads store it.
 - [ ] Document any third-party dependency that needs credentials.
+
+## Deployment rules
+
+- [ ] `GET /api/health` from an anonymous client returns 200 on the deployed origin.
+- [ ] `BASE_URL=https://… node scripts/e2e/live-check.mjs` passes (CI: **Probe deployment**).
+- [ ] `GET /api/_diag?format=text` shows `boot ok`, the seed source and the owner wiring.
+- [ ] `GET /api/auth/owner/status` shows `claimed:true` and, for the bootstrap flow,
+      `bootstrapPasswordVerified:true` — that is the only honest way to say "the owner can log in"
+      without moving the password around.
+- [ ] Nothing writable is assumed under the deployment root: `/var/task` is read-only, so the seed
+      is embedded and `DB_PATH`/`UPLOAD_DIR` point at `/tmp`.
 
 ## Release
 

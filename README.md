@@ -20,7 +20,7 @@ iOS (Capacitor)   ─┘                    └─ socket.io (Jam)
 | Target | Where | State |
 | --- | --- | --- |
 | Hosted web app | <https://cartifm-praalzzzzs-projects.vercel.app> | Deployed from `main`: static SPA + `/api/*` in a Node function. Public (deployment protection off), 99 songs / 125 versions / 122 sources. **Serverless demo tier** — see the caveats below |
-| Windows installer | [Releases → `v0.5.1`](https://github.com/praalzzzz/CartiFM_2/releases) — `CartiFM_0.5.1_x64-setup.exe` (+ `.msi`) | Built by `windows-release.yml` on a `windows-latest` runner, SHA-256 published. Unsigned (no certificate) → SmartScreen warning |
+| Windows installer | [Releases → `v0.5.2`](https://github.com/praalzzzz/CartiFM_2/releases) — `CartiFM_0.5.2_x64-setup.exe` (1,456,965 B, SHA-256 `085dfb71…3bf988`) + `.msi` | Built by `windows-release.yml` on a `windows-latest` runner, baked to talk to the hosted API. Unsigned (no certificate) → SmartScreen "More info → Run anyway" |
 | iOS | `ios-release.yml` | Builds `CartiFM_<version>_UNSIGNED.ipa` — a real IPA container that must be re-signed with your own Apple ID (Sideloadly/AltStore) before it installs. With the five signing secrets it emits a signed `.ipa` instead |
 | Full instance (Jam, persistence, uploads) | `docker compose up -d --build` (below) | Only topology where every feature works: Socket.io and a writable SQLite file |
 
