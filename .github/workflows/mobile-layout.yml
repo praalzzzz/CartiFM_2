@@ -1,0 +1,86 @@
+name: Mobile layout
+
+# Verifies the phone experience with a real browser engine: base type size, horizontal overflow,
+# tap-target sizes, and the bottom player bar on 320/360/390 px viewports, plus landscape and a
+# desktop regression pass. Screenshots are uploaded as artifacts so the layout can be inspected.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Origin to test (defaults to a local build)
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/src/**'
+      - 'scripts/checks/mobile-layout.mjs'
+      - '.github/workflows/mobile-layout.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install workspace
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/generate-icons.mjs
+          node scripts/generate-era-art.mjs
+
+      - name: Build web client
+        run: npm run build -w @cartifm/web
+
+      - name: Start API (serves the built client)
+        run: |
+          node --experimental-strip-types apps/api/src/index.ts > /tmp/api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4000/api/health > /dev/null; then echo "api up"; break; fi
+            sleep 1
+          done
+          tail -5 /tmp/api.log
+        env:
+          NODE_ENV: development
+          JWT_SECRET: layout-check-secret-0123456789
+          CARTIFM_ROOT: ${{ github.workspace }}
+
+      - name: Install browser
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.0
+          npx playwright install --with-deps chromium
+
+      - name: Measure layout
+        run: |
+          set +e
+          BASE_URL=${INPUT_BASE:-http://127.0.0.1:4000} node scripts/checks/mobile-layout.mjs --shots shots 2>&1 | tee /tmp/layout.txt
+          code=${PIPESTATUS[0]}
+          snippet=$(tail -c 1500 /tmp/layout.txt | tr '\n' ' ' | sed 's/%/%25/g')
+          echo "::error title=mobile layout::$snippet"
+          {
+            echo '### Mobile layout'
+            echo '```'
+            cat /tmp/layout.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+        env:
+          INPUT_BASE: ${{ github.event.inputs.base_url }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-layout-shots
+          path: shots
+          if-no-files-found: warn
+          retention-days: 14
