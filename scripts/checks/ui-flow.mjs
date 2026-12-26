@@ -35,6 +35,20 @@ const context = await browser.newContext({ viewport: { width: 390, height: 844 }
 const page = await context.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
+// Keep the network visible: a form that renders but whose request fails is the exact defect this
+// check exists for, so record every auth call and surface it in the report.
+const authCalls = [];
+page.on('response', async (res) => {
+  const url = res.url();
+  if (!url.includes('/api/auth/')) return;
+  let body = '';
+  try {
+    body = (await res.text()).slice(0, 200);
+  } catch {
+    /* ignore */
+  }
+  authCalls.push(`${res.request().method()} ${url.replace(BASE, '')} -> ${res.status()} ${body}`);
+});
 
 const shot = async (name) => {
   if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `${name}.png`), fullPage: false });
@@ -57,7 +71,12 @@ if (hasForm > 0) {
     const res = await fetch('/api/auth/me', { credentials: 'include' });
     return res.json();
   });
-  log('session is real after signup', me?.user?.username === username, `role ${me?.user?.role ?? 'none'}`);
+  const formError = await page.locator('.form-error').first().innerText().catch(() => '');
+  log(
+    'session is real after signup',
+    me?.user?.username === username,
+    `role ${me?.user?.role ?? 'none'}${formError ? ` | form error: ${formError.slice(0, 120)}` : ''}`,
+  );
 }
 
 // 3: log out, log back in through the form
@@ -101,6 +120,10 @@ if (hasForm > 0) {
 }
 
 log('no runtime errors', pageErrors.length === 0, pageErrors[0] ?? '');
+if (authCalls.length) {
+  console.log('auth calls observed:');
+  for (const line of authCalls) console.log('  ' + line);
+}
 
 await browser.close();
 

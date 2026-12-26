@@ -265,23 +265,29 @@ cd apps/mobile/ios/App && pod install && open App.xcworkspace
 ```
 
 CI: **Actions → iOS release (.ipa)**. Without signing secrets the workflow builds an
-**unsigned `.xcarchive` and marks it non-installable** — it never claims to have produced an
-`.ipa`. The last run of that path is [Actions run 51982905351](https://github.com/praalzzzz/CartiFM_2/actions/runs/51982905351):
-job green in 1 m 37 s, artifact `cartifm-ios-0.5.0` (5.1 MB `.xcarchive`, CocoaPods install,
-`xcodebuild archive` for `generic/platform=iOS`), with the explicit warning *"Signing secrets are
-missing… unsigned .xcarchive"*. That archive is a build product for inspection — it cannot be
-installed on a device. With `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`,
-`IOS_PROVISIONING_PROFILE_BASE64` and `APPLE_TEAM_ID` it archives, exports, then *verifies*
-the result (`Payload/App.app/Info.plist` present, `codesign --verify`, bundle id/version read
-back from the IPA) before uploading and writing a SHA-256. Exact requirements:
-[`docs/SIGNING.md`](docs/SIGNING.md).
+**unsigned `.ipa`** and says so. Last verified run
+[51993315674](https://github.com/praalzzzz/CartiFM_2/actions/runs/51993315674) (green, macOS arm64):
+
+```
+CartiFM_0.5.2_UNSIGNED.ipa | 908,522 bytes | fm.carti.ios 0.5.2
+SHA-256 0c4668399ac7c631e59fa1cb7ca6f7e7a27eef4fb72246bfe9a5097c3422b13b | 72 Payload entries | signed: no
+artifact: cartifm-ios-0.5.2 (5,086,400 B, also carries the .xcarchive)
+```
+
+That is a real IPA container — `Payload/App.app` with the bundle's `Info.plist`, the stale
+`_CodeSignature` and `embedded.mobileprovision` stripped so a re-signer starts clean — but iOS will
+refuse it until it is signed for a device. The no-Mac, no-certificate route is
+**Sideloadly or AltStore with your own Apple ID**: free accounts get a 7-day profile (re-sign
+weekly), paid accounts a year. Download the artifact, drag the `.ipa` in, sign, install. With
+`IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`,
+`APPLE_TEAM_ID` and `KEYCHAIN_PASSWORD` the same workflow exports, verifies (`codesign --verify`,
+bundle id/version read back from the IPA) and publishes a directly installable signed `.ipa` —
+requirements in [`docs/SIGNING.md`](docs/SIGNING.md).
 
 **Binaries are produced by CI, never committed.** The `.exe` above was built and published by
-`windows-release.yml`. No `.ipa` exists: Apple requires a certificate, a provisioning profile
-and a team id that only the account owner can issue, and a renamed `.xcarchive` is not an
-`.ipa`. Adding the five secrets in [`docs/SIGNING.md`](docs/SIGNING.md) turns the same workflow
-into a signed installable build; until then it uploads an unsigned archive and labels it
-non-installable.
+`windows-release.yml`; the `.ipa` is an unsigned container from `ios-release.yml`. Nothing here is
+claimed to install on a device until it is signed with credentials only the account owner can
+issue — and a renamed `.xcarchive` would not be an `.ipa` either.
 
 Local builds in this repository's dev container are limited to what the sandbox has: Node,
 TypeScript, Vite and the jsdom/HTTP test suites. Rust and Xcode are absent there, which is why
