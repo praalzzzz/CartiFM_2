@@ -9,25 +9,57 @@
       "includeFiles": "data/seed/**",
       "memory": 1024,
       "maxDuration": 30
+    },
+    "api/diag.ts": {
+      "memory": 512,
+      "maxDuration": 15
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" },
-    { "source": "/socket.io/:path*", "destination": "/api/index" },
-    { "source": "/((?!api/|socket\\.io/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/_diag",
+      "destination": "/api/diag"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/socket.io/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/|socket\\.io/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/api/(.*)",
-      "headers": [{ "key": "cache-control", "value": "no-store" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "no-store"
+        }
+      ]
     },
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "cache-control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/brand/(.*)",
-      "headers": [{ "key": "cache-control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=604800"
+        }
+      ]
     }
   ]
 }
