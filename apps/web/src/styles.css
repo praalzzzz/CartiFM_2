@@ -943,7 +943,7 @@ input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border: 0; bo
   .fp-lyrics { display: none; }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 900px), (max-height: 560px) and (orientation: landscape) {
   :root { --sidebar: 0px; --player: 132px; }
   .app { grid-template-columns: 1fr; padding-bottom: var(--player); }
   .sidebar { display: none; }
@@ -1026,7 +1026,7 @@ input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border: 0; bo
    The tablet rules above only strip the sidebar; on a phone that left 13–14 px text,
    9 px labels and 32 px rows. This block sets a usable type scale, 44 px targets,
    two-up cards, a real lyrics panel and correct iOS safe-area spacing. */
-@media (max-width: 820px) {
+@media (max-width: 900px), (max-height: 560px) and (orientation: landscape) {
   :root {
     --player: 124px;
     --radius: 12px;
@@ -1150,9 +1150,38 @@ input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border: 0; bo
     padding: 10px 18px;
     font-size: 14px;
   }
-  .btn-sm {
-    min-height: 38px;
+  .btn-sm,
+  .preset-chip {
+    min-height: 40px;
     font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+  }
+  /* Anything a thumb is expected to hit: measured by scripts/checks/mobile-layout.mjs, which
+     fails the build below 40 px. */
+  .preset-chip {
+    padding: 8px 14px;
+  }
+  .tab,
+  .section-head a,
+  .topbar a,
+  .mobile-nav a,
+  .pager button,
+  .toolbar button:not(.btn-icon),
+  .toolbar a.btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .mobile-nav a {
+    min-height: 46px;
+    justify-content: center;
+  }
+  .btn-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
   }
   .btn-icon {
     min-width: 44px;
