@@ -63,5 +63,16 @@ if (env.NODE_ENV === 'production' && env.JWT_SECRET === 'dev-only-insecure-secre
   process.exit(1);
 }
 
-fs.mkdirSync(env.DATA_DIR, { recursive: true });
-fs.mkdirSync(env.UPLOAD_DIR, { recursive: true });
+/**
+ * A read-only deployment root (Vercel's /var/task) cannot create `data/`, and it must not be a
+ * fatal error: the seed snapshot is embedded in the serverless bundle and the database plus
+ * uploads live in /tmp. Anything writable that the app truly needs is created below.
+ */
+for (const dir of [env.DATA_DIR, env.UPLOAD_DIR]) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (error: any) {
+    if (error?.code !== 'EROFS' && error?.code !== 'EACCES') throw error;
+    console.warn(`[cartifm] ${dir} is not writable (${error.code}) — continuing read-only`);
+  }
+}
