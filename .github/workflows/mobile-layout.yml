@@ -66,7 +66,11 @@ jobs:
           BASE_URL=${INPUT_BASE:-http://127.0.0.1:4000} node scripts/checks/mobile-layout.mjs --shots shots 2>&1 | tee /tmp/layout.txt
           code=${PIPESTATUS[0]}
           snippet=$(tail -c 1500 /tmp/layout.txt | tr '\n' ' ' | sed 's/%/%25/g')
-          echo "::error title=mobile layout::$snippet"
+          if [ "$code" -eq 0 ]; then
+            echo "::notice title=mobile layout::$snippet"
+          else
+            echo "::error title=mobile layout::$snippet"
+          fi
           {
             echo '### Mobile layout'
             echo '```'
