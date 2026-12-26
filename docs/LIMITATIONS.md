@@ -5,13 +5,26 @@ build; anything that works is listed in the README table instead.
 
 ## Distribution
 
-* **No `.exe` in this repository.** This sandbox has no Rust toolchain and no Windows runner, so
-  the Tauri installer has never been compiled here. `windows-release.yml` builds it on
-  `windows-latest`; the first real build happens on GitHub Actions.
-* **No `.ipa` in this repository.** No macOS, no Xcode, no Apple certificate. `ios-release.yml`
-  produces an unsigned `xcarchive` unless the signing secrets are present, and says so.
-* The desktop client needs a reachable API origin (`VITE_API_BASE` at build time). It does not
-  embed a Node runtime or a local database.
+* **Windows `.exe`: built, unsigned.** `windows-release.yml` produced a real
+  `CartiFM_0.5.0_x64-setup.exe` (1.46 MB, SHA-256 `e23cfbc2…975e9e`, Authenticode `NotSigned`)
+  and `v0.5.1` adds the first-run server picker. It is not code-signed, so SmartScreen asks for
+  "More info → Run anyway". Signing needs `WINDOWS_CERTIFICATE_BASE64` +
+  `WINDOWS_CERTIFICATE_PASSWORD`, which require a purchased certificate.
+* **No `.ipa` exists.** No Apple Developer certificate, provisioning profile or team id is
+  available, and an `.xcarchive` is not an `.ipa`. `ios-release.yml` archives on `macos-latest`
+  and ships an unsigned, explicitly non-installable archive unless the five signing secrets are
+  present. Nothing here should be read as an installable iOS build.
+* The desktop client needs a reachable API origin (`VITE_API_BASE` at build time, overridable at
+  runtime from the first-run gate and Account → Server). It does not embed a Node runtime or a
+  local database.
+* **Hosted Vercel deployment is a demo tier.** SQLite lives on `/tmp` and is re-seeded per
+  instance, so accounts, likes, playlists and admin edits are not durable; Socket.io (Jam) does
+  not work on a serverless function and the Jam page says so. Use Docker for a real instance.
+* **Vercel Authentication is on for this account.** The team default
+  `all_except_custom_domains` puts every `*.vercel.app` URL behind a Vercel login, production
+  included. It is a project setting (`ssoProtection`): disable it in Settings → Deployment
+  Protection, or attach a custom domain. Until then the hosted URL is only usable by the Vercel
+  account that owns it, and no API client (desktop, iOS, curl) can authenticate through it.
 * PWA install works (manifest + service worker), but iOS Safari gives PWAs a smaller storage
   quota than the native build and can evict the offline cache under pressure.
 

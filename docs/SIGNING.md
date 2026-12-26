@@ -73,3 +73,16 @@ Semantic versions live in `package.json`, `apps/desktop/src-tauri/tauri.conf.jso
 `apps/desktop/src-tauri/Cargo.toml` and the Xcode project. Both workflows accept a `version`
 input, stamp the relevant files, tag the release `v<version>` and attach
 `SHA256SUMS-*.txt`. Do not publish a failed or unsigned build as a stable release.
+
+## Verified runner behaviour (2026-12-26)
+
+* `ios-release.yml` runs on `macos-latest`; the `macos-14` label resolves to a runner
+  configuration this plan does not enable (`macos-14-arm64-us-default` → "not supported").
+* Capacitor sync is `cd apps/mobile && npx cap sync ios` — the CLI has no `--project` flag and
+  resolves `capacitor.config.ts` from the working directory.
+* An unsigned dispatch finishes green in ~1 m 40 s and uploads `cartifm-ios-<version>`
+  (`.xcarchive`, ~5 MB). It never publishes a Release, because only signed, verified builds do.
+* A signed dispatch additionally imports the `.p12` + profile into a temporary keychain,
+  archives with `CODE_SIGN_STYLE=Manual`, exports with the chosen method, then verifies
+  `Payload/App.app/Info.plist`, `codesign --verify` and the bundle id/version before writing
+  `SHA256SUMS-ios.txt`.
