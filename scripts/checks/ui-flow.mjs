@@ -123,9 +123,9 @@ if (hasForm > 0) {
 }
 
 log('no runtime errors', pageErrors.length === 0, pageErrors[0] ?? '');
+// Printed last and compactly so it survives log truncation in CI annotations.
 if (authCalls.length) {
-  console.log('auth calls observed:');
-  for (const line of authCalls) console.log('  ' + line);
+  console.log('AUTH CALLS: ' + authCalls.join(' | ').slice(0, 900));
 }
 
 await browser.close();

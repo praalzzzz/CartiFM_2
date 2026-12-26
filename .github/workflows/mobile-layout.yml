@@ -87,7 +87,7 @@ jobs:
           set +e
           BASE_URL=${INPUT_BASE:-http://127.0.0.1:4000} node scripts/checks/ui-flow.mjs --shots shots 2>&1 | tee /tmp/ui-flow.txt
           code=${PIPESTATUS[0]}
-          snippet=$(tail -c 1200 /tmp/ui-flow.txt | tr '\n' ' ' | sed 's/%/%25/g')
+          snippet=$(tail -c 1600 /tmp/ui-flow.txt | tr '\n' ' ' | sed 's/%/%25/g')
           if [ "$code" -eq 0 ]; then
             echo "::notice title=ui auth flow::$snippet"
           else
