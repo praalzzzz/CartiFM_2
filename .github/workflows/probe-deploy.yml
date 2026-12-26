@@ -11,6 +11,12 @@ on:
         required: true
         default: 'https://cartifm-praalzzzzs-projects.vercel.app'
 
+  # A push that only touches this file re-probes the default target: workflow_dispatch needs the
+  # workflow on the default branch, and a branch push is the only way to run it before merge.
+  push:
+    paths:
+      - scripts/probe-trigger.txt
+
 permissions:
   contents: read
 
@@ -21,7 +27,7 @@ jobs:
     steps:
       - name: Probe
         env:
-          BASE: ${{ github.event.inputs.base_url }}
+          BASE: ${{ github.event.inputs.base_url || 'https://cartifm-praalzzzzs-projects.vercel.app' }}
         run: |
           set -uo pipefail
           report="${RUNNER_TEMP}/probe.txt"
