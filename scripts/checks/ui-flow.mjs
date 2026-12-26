@@ -62,8 +62,11 @@ log('register form renders', hasForm > 0);
 if (hasForm > 0) {
   await page.fill('input[autocomplete="username"]', username);
   await page.fill('input[autocomplete="new-password"]', password);
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(2500);
+  // Scope to the auth form: the top bar has its own submit button (search), which is what the
+  // first `button[type=submit]` on the page used to hit.
+  const registerSubmit = page.getByRole('button', { name: /create account/i }).first();
+  await registerSubmit.click();
+  await page.waitForTimeout(3000);
   const url = page.url();
   log('signup navigates away from /register', !url.endsWith('/register'), url.replace(BASE, '') || '/');
   await shot('02-after-signup');
@@ -93,8 +96,8 @@ if (hasForm > 0) {
   if (hasLoginForm > 0) {
     await page.fill('input[autocomplete="username"]', username);
     await page.fill('input[autocomplete="current-password"], input[type="password"]', password);
-    await page.click('button[type="submit"]');
-    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: /^sign in$/i }).first().click();
+    await page.waitForTimeout(3000);
     const me = await page.evaluate(async () => {
       const res = await fetch('/api/auth/me', { credentials: 'include' });
       return res.json();
@@ -112,8 +115,8 @@ if (hasForm > 0) {
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
   await page.fill('input[autocomplete="username"]', username);
   await page.fill('input[autocomplete="current-password"], input[type="password"]', 'wrong-password-123');
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: /^sign in$/i }).first().click();
+  await page.waitForTimeout(2500);
   const bodyText = await page.locator('body').innerText();
   log('wrong password shows an error', /invalid|incorrect|wrong|try again/i.test(bodyText), (bodyText.match(/[^\n]*(invalid|incorrect|wrong)[^\n]*/i)?.[0] ?? 'no message found').slice(0, 80));
   await shot('05-wrong-password');
