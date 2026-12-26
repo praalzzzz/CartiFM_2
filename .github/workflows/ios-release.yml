@@ -29,7 +29,8 @@ env:
 jobs:
   build:
     name: Archive, export and verify .ipa
-    runs-on: macos-14
+    # macos-14 / macos-15 are not enabled on every plan; macos-latest always resolves.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
 
