@@ -1,0 +1,33 @@
+services:
+  cartifm:
+    build: .
+    image: cartifm:latest
+    restart: unless-stopped
+    ports:
+      - '4000:4000'
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      DB_PATH: /data/cartifm.db
+      UPLOAD_DIR: /data/uploads
+      # Required in production — generate with: openssl rand -hex 32
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or the shell}
+      OWNER_USERNAME: ${OWNER_USERNAME:-prlz}
+      # Leave empty to have the server print a one-time owner setup token on boot.
+      OWNER_SETUP_TOKEN: ${OWNER_SETUP_TOKEN:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SYNC_ON_BOOT: ${SYNC_ON_BOOT:-false}
+      AUDIO_PROXY_ALLOWLIST: ${AUDIO_PROXY_ALLOWLIST:-pillows.su,krakenfiles.com,cdn.discordapp.com,catbox.moe}
+      LASTFM_API_KEY: ${LASTFM_API_KEY:-}
+      LASTFM_API_SECRET: ${LASTFM_API_SECRET:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+    volumes:
+      - cartifm-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4000/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  cartifm-data:
