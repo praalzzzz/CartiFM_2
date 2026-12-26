@@ -143,7 +143,9 @@ app.use((error: any, req: express.Request, res: express.Response, _next: express
   res.status(error?.status ?? 500).json({ error: error?.message ?? 'Internal server error' });
 });
 
-registerJamSockets(io);
+// Journal the boot once so the console shows a sync row for first start.
+const SERVERLESS = Boolean(process.env.VERCEL);
+if (!SERVERLESS) registerJamSockets(io);
 
 // --- boot -------------------------------------------------------------------
 ensureEras();
@@ -156,7 +158,10 @@ if (seedStats.songs === 0) {
 ensureOwnerSetup((msg) => console.log(msg));
 
 const host = '0.0.0.0';
-server.listen(env.PORT, host, () => {
+if (SERVERLESS) {
+  // The platform owns the HTTP server; api/index.ts forwards requests into `app`.
+  console.log(`[cartifm] serverless mode — catalog: ${catalogStats().songs} songs`);
+} else server.listen(env.PORT, host, () => {
   const stats = catalogStats();
   console.log(
     `[cartifm] API listening on http://${host}:${env.PORT} — ${stats.songs} songs / ${stats.versions} versions / ${stats.eras} eras`,

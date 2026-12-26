@@ -84,10 +84,25 @@ curl -fsS http://127.0.0.1:4000/api/health
 * **Fly.io / Render / Railway** — deploy the `Dockerfile`, mount a volume at `/data`, set
   `JWT_SECRET` and `CORS_ORIGINS`. Make sure the machine stays on one instance: SQLite is a
   single-writer database, do not scale horizontally without moving to Postgres.
-* **Vercel** — the SPA builds fine, but this API needs a long-lived process and a persistent
-  disk. Use a container host for the API and point the SPA at it with `VITE_API_BASE`
-  (bearer-token auth is already implemented for cross-origin native-style deployments; add
-  the SPA origin to `CORS_ORIGINS`). Nothing is deployed from this repository automatically.
+* **Vercel (serverless demo)** — this repository ships a ready deployment:
+  `vercel.json` + `api/index.ts` serve the SPA statically and forward `/api/*` to the same
+  Express app inside a Node function. It is a **demo tier**, not the production topology:
+
+  | Works | Degraded / does not work |
+  | --- | --- |
+  | Browse eras, songs, versions, search, announcements, Wrapped copy, lyrics, artwork | Data is a fresh re-seed per instance: SQLite is written to `/tmp`, so accounts, likes, playlists and admin edits can disappear when an instance is recycled |
+  | Read-only browsing, audio proxying, accounts (stateless JWT) | Jam (Socket.io) needs a long-lived process — the UI shows an explicit "realtime link unavailable" banner |
+  | Owner claim, catalog browsing, downloads of authorised audio | Server-side uploads/`/media` are ephemeral, no persistent disk |
+
+  Deploy it yourself with `vercel --prod` (or import the repo in the Vercel dashboard). Set
+  `JWT_SECRET` (required in production), `DB_PATH=/tmp/cartifm.db`, `UPLOAD_DIR=/tmp/uploads`,
+  `CARTIFM_ROOT=/var/task`, and optionally `OWNER_SETUP_TOKEN` to claim the Owner account.
+  For a durable, full-featured instance (Jam, persistent accounts, admin edits) use Docker or
+  bare Node below and point `VITE_API_BASE` at it.
+
+* **Vercel (frontend only)** — you can also deploy just `apps/web/dist` and point it at an API
+  hosted elsewhere with `VITE_API_BASE` (bearer-token auth is already implemented for
+  cross-origin deployments; add the SPA origin to `CORS_ORIGINS`).
 
 ## 5. Backups
 

@@ -126,6 +126,31 @@ NODE_ENV=production JWT_SECRET=… node --experimental-sqlite apps/api/src/index
 Put it behind HTTPS (Caddy/nginx/Cloudflare). WebSockets must be forwarded for `/socket.io`.
 Full steps, backups and a sync cron: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
+### Vercel (serverless demo tier)
+
+`vercel.json` + `api/index.ts` are included, so the repo deploys to Vercel with no extra work:
+the SPA is served statically and `/api/*` is forwarded into the same Express app inside a Node
+function.
+
+```bash
+vercel --prod        # or import the repo in the Vercel dashboard
+```
+
+Required environment variables: `JWT_SECRET`, `DB_PATH=/tmp/cartifm.db`,
+`UPLOAD_DIR=/tmp/uploads`, `CARTIFM_ROOT=/var/task`. Optional: `OWNER_SETUP_TOKEN` (claim the
+Owner account), `PUBLIC_WEB_URL`, `CORS_ORIGINS`.
+
+What the demo tier changes — stated plainly:
+
+* SQLite runs on `/tmp` and is re-seeded from `data/seed/tracker-rows.tsv` per instance, so
+  browsing, playback, search, Wrapped and the Owner claim work, but **accounts, likes, playlists
+  and admin edits are not durable**. Use Docker/bare Node for real persistence.
+* **Jam does not work**: Socket.io needs a long-lived process. The Jam page reports the missing
+  realtime link instead of pretending to sync.
+* Uploaded media (`/media`) and generated artwork uploads are ephemeral.
+
+Everything else in this README describes the full Docker/Node deployment.
+
 ## 6. Desktop (Windows)
 
 `apps/desktop` is a Tauri v2 shell around the same UI, plus native features a browser cannot

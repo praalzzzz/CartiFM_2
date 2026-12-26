@@ -3,7 +3,14 @@ import path from 'node:path';
 import fs from 'node:fs';
 import dotenv from 'dotenv';
 
-export const ROOT_DIR = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+/**
+ * Repository root. Normally derived from this file's location, but bundled
+ * environments (Vercel, esbuild output) relocate the module — set CARTIFM_ROOT
+ * to the directory that still contains `data/` and `apps/`.
+ */
+export const ROOT_DIR = process.env.CARTIFM_ROOT
+  ? path.resolve(process.env.CARTIFM_ROOT)
+  : path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 
 // Load .env from the repo root and from apps/api (first wins)
 for (const candidate of [path.join(ROOT_DIR, '.env'), path.join(ROOT_DIR, 'apps/api/.env')]) {

@@ -44,7 +44,11 @@ export default function JamPage() {
     socketRef.current = socket;
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
-    socket.on('connect_error', (err) => setError(err.message));
+    socket.on('connect_error', (err) =>
+      setError(
+        `Realtime link unavailable (${err.message}). Jam rooms need the long-lived API server; the serverless demo build cannot keep WebSocket rooms open — see docs/DEPLOY.md.`,
+      ),
+    );
     socket.on('jam:state', (next: JamState) => setState(next));
     return () => {
       socket.disconnect();
