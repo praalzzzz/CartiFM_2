@@ -27,9 +27,17 @@ jobs:
     steps:
       - name: Probe
         env:
-          BASE: ${{ github.event.inputs.base_url || 'https://cartifm-praalzzzzs-projects.vercel.app' }}
+          INPUT_BASE: ${{ github.event.inputs.base_url }}
         run: |
           set -uo pipefail
+          # A push run has no inputs, so the first non-comment line of the trigger file can
+          # carry the target origin (handy for preview deployments).
+          BASE="${INPUT_BASE}"
+          if [ -z "$BASE" ] && [ -f scripts/probe-trigger.txt ]; then
+            BASE=$(grep -m1 -E '^https://' scripts/probe-trigger.txt || true)
+          fi
+          BASE="${BASE:-https://cartifm-praalzzzzs-projects.vercel.app}"
+          echo "probing $BASE
           report="${RUNNER_TEMP}/probe.txt"
           : > "$report"
           for path in "/api/health" "/api/_diag?format=text" "/api/_diag" "/"; do

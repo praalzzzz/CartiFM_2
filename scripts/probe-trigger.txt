@@ -1,3 +1,3 @@
-placeholder — bump to trigger a deployment probe
-2026-12-26T18:02:12Z
-2026-12-26T18:06:28Z
+# Bump this file (or change the URL below) to probe a deployment from a branch push.
+# The first line starting with https:// is used as the target origin.
+https://cartifm-git-arena-1371c959-cartifm-2-praalzzzzs-projects.vercel.app
