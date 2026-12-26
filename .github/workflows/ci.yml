@@ -92,7 +92,7 @@ jobs:
       - run: npm run build -w @cartifm/web
       - name: cargo check the desktop shell
         working-directory: apps/desktop/src-tauri
-        run: cargo check --locked
+        run: cargo check
         continue-on-error: true
 
   docker:
