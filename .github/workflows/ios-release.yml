@@ -1,0 +1,251 @@
+name: iOS release (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Marketing version (e.g. 0.5.0)'
+        required: true
+        default: '0.5.0'
+      api_base:
+        description: 'Public API origin baked into the bundle (https://…)'
+        required: true
+        default: 'https://cartifm.example.com'
+      export_method:
+        description: 'Xcode export method'
+        type: choice
+        options: [app-store-connect, ad-hoc, development, enterprise]
+        default: app-store-connect
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22.13.0'
+
+jobs:
+  build:
+    name: Archive, export and verify .ipa
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Resolve version
+        id: version
+        run: |
+          version="${{ github.event.inputs.version }}"
+          if [ -z "$version" ]; then version="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$version" ]; then version="0.5.0"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "api_base=${{ github.event.inputs.api_base || 'https://cartifm.example.com' }}" >> "$GITHUB_OUTPUT"
+          echo "export_method=${{ github.event.inputs.export_method || 'app-store-connect' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          node -v
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build web bundle with baked API origin
+        env:
+          VITE_API_BASE: ${{ steps.version.outputs.api_base }}
+        run: npm run build -w @cartifm/web
+
+      - name: Sync Capacitor iOS project
+        run: |
+          npx cap sync ios --project apps/mobile
+          cd apps/mobile/ios/App && pod install
+
+      - name: Stamp version into the Xcode project
+        run: |
+          cd apps/mobile/ios/App
+          xcrun agvtool new-marketing-version "${{ steps.version.outputs.version }}"
+          xcrun agvtool new-version -all "$GITHUB_RUN_NUMBER"
+
+      # ------------------------------------------------------------------ signing
+      - name: Check signing material
+        id: signing
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$IOS_CERTIFICATE_BASE64" ] && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Signing material present — the .ipa will be signed."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets are missing. An UNSIGNED .xcarchive will be built and labelled non-installable. To produce a real .ipa add IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64 and APPLE_TEAM_ID to the repository secrets."
+          fi
+
+      - name: Import certificate + provisioning profile
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/cartifm-signing.keychain-db"
+          security create-keychain -p "${KEYCHAIN_PASSWORD:-ci-temp}" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD:-ci-temp}" "$KEYCHAIN"
+          echo "$IOS_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${KEYCHAIN_PASSWORD:-ci-temp}" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          /usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist"
+
+      - name: Archive
+        id: archive
+        run: |
+          set -o pipefail
+          cd apps/mobile/ios/App
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/CartiFM.xcarchive" \
+              DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="Apple Distribution" \
+              PROVISIONING_PROFILE_SPECIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")" \
+              archive | xcpretty || xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/CartiFM.xcarchive" \
+              DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="Apple Distribution" \
+              PROVISIONING_PROFILE_SPECIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")" \
+              archive
+          else
+            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/CartiFM.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              archive
+          fi
+          ls -la "$RUNNER_TEMP/CartiFM.xcarchive"
+
+      - name: Export signed .ipa
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EXPORT_METHOD: ${{ steps.version.outputs.export_method }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>${EXPORT_METHOD}</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>stripSwiftSymbols</key><true/>
+            <key>compileBitcode</key><false/>
+            <key>destination</key><string>export</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/CartiFM.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates
+          ls -la "$RUNNER_TEMP/export"
+
+      - name: Verify .ipa is real and signed
+        if: steps.signing.outputs.signed == 'true'
+        id: verify
+        run: |
+          set -euo pipefail
+          ipa=$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' | head -1)
+          if [ -z "$ipa" ]; then
+            echo "::error::xcodebuild did not produce an .ipa"
+            exit 1
+          fi
+          out="CartiFM_${{ steps.version.outputs.version }}.ipa"
+          cp "$ipa" "$out"
+          size=$(stat -f%z "$out")
+          if [ "$size" -lt 500000 ]; then
+            echo "::error::.ipa is only $size bytes — refusing to publish"
+            exit 1
+          fi
+          unzip -l "$out" | tee "$RUNNER_TEMP/ipa-contents.txt"
+          if ! grep -q 'Payload/App.app/Info.plist' "$RUNNER_TEMP/ipa-contents.txt"; then
+            echo "::error::.ipa is missing Payload/App.app/Info.plist"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/ipa-check" && mkdir -p "$RUNNER_TEMP/ipa-check"
+          unzip -q "$out" -d "$RUNNER_TEMP/ipa-check"
+          APP="$RUNNER_TEMP/ipa-check/Payload/App.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          codesign -dv --verbose=4 "$APP" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
+          if ! grep -q 'Authority=' "$RUNNER_TEMP/codesign.txt"; then
+            echo "::error::.app inside the .ipa is not signed"
+            exit 1
+          fi
+          codesign --verify --deep --strict "$APP"
+          spctl -a -vv "$APP" || echo "::warning::spctl assessment failed (expected for ad-hoc/development exports)"
+          hash=$(shasum -a 256 "$out" | cut -d' ' -f1)
+          echo "$hash  $out" > SHA256SUMS-ios.txt
+          cat SHA256SUMS-ios.txt
+          echo "sha=$hash" >> "$GITHUB_OUTPUT"
+          echo "ipa=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Package unsigned archive (non-installable)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          zip -qry "CartiFM_${{ steps.version.outputs.version }}_UNSIGNED_noninstallable.xcarchive.zip" CartiFM.xcarchive
+          shasum -a 256 "CartiFM_${{ steps.version.outputs.version }}_UNSIGNED_noninstallable.xcarchive.zip" > SHA256SUMS-ios.txt
+          cat SHA256SUMS-ios.txt
+          echo "### iOS build state" >> "$GITHUB_STEP_SUMMARY"
+          echo "No signed .ipa was produced: signing secrets are absent." >> "$GITHUB_STEP_SUMMARY"
+          echo "The uploaded .xcarchive cannot be installed on a device." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartifm-ios-${{ steps.version.outputs.version }}
+          path: |
+            CartiFM_*.ipa
+            ${{ runner.temp }}/CartiFM_*_UNSIGNED_noninstallable.xcarchive.zip
+            SHA256SUMS-ios.txt
+            ${{ runner.temp }}/codesign.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Create GitHub Release (signed builds only)
+        if: steps.signing.outputs.signed == 'true' && (github.event_name == 'push' || github.event.inputs.export_method == 'app-store-connect')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          name: CartiFM v${{ steps.version.outputs.version }}
+          body: |
+            ## CartiFM v${{ steps.version.outputs.version }} — iOS
+
+            Signed `.ipa` exported with method `${{ steps.version.outputs.export_method }}`.
+            SHA-256: `${{ steps.verify.outputs.sha }}`
+
+            Installation requires a matching provisioning profile (registered UDIDs for
+            ad-hoc/development, TestFlight or App Store for app-store-connect).
+          files: |
+            CartiFM_*.ipa
+            SHA256SUMS-ios.txt

@@ -1,0 +1,20 @@
+{
+  "name": "@cartifm/desktop",
+  "version": "0.5.0",
+  "private": true,
+  "description": "CartiFM desktop shell \u2014 Tauri v2 with native Discord RPC, tray transport and media keys",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:nsis": "tauri build --bundles nsis",
+    "build:msi": "tauri build --bundles msi",
+    "icons": "tauri icon ../web/public/brand/icon-1024.png",
+    "info": "tauri info",
+    "dev:web": "npm run dev -w @cartifm/web",
+    "build:web": "npm run build -w @cartifm/web"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0"
+  }
+}

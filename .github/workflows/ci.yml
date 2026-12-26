@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.13.0'
+
+jobs:
+  api:
+    name: API tests (Node 22 / node:sqlite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Seed catalog (verifies the tracker snapshot parses)
+        run: npm run seed
+        env:
+          DB_PATH: ${{ runner.temp }}/ci-seed.db
+      - name: Unit + integration tests
+        run: npm test
+        env:
+          NODE_ENV: test
+          DB_PATH: ${{ runner.temp }}/ci-test.db
+      - name: Boot smoke test
+        run: |
+          set -euo pipefail
+          DB_PATH="$RUNNER_TEMP/ci-boot.db" PORT=4111 NODE_ENV=test OWNER_SETUP_TOKEN=ci-token-please-change \
+            node --experimental-sqlite apps/api/src/index.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          API_PID=$!
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4111/api/health > "$RUNNER_TEMP/health.json"; then break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/health.json"
+          curl -fsS http://127.0.0.1:4111/api/home > "$RUNNER_TEMP/home.json"
+          jq -e '.heroEra.slug' "$RUNNER_TEMP/home.json" > /dev/null
+          curl -fsS 'http://127.0.0.1:4111/api/search?q=vamp' > "$RUNNER_TEMP/search.json"
+          jq -e '.songs | length > 0' "$RUNNER_TEMP/search.json" > /dev/null
+          kill $API_PID
+
+  web:
+    name: Web typecheck + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run icons && npm run art
+      - run: npm run typecheck -w @cartifm/web
+      - run: npm run typecheck -w @cartifm/api
+      - run: npm run build -w @cartifm/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 7
+
+  desktop-config:
+    name: Desktop shell config (Rust check on Linux)
+    runs-on: ubuntu-22.04
+    env:
+      VITE_API_BASE: https://cartifm.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build -w @cartifm/web
+      - name: cargo check the desktop shell
+        working-directory: apps/desktop/src-tauri
+        run: cargo check --locked
+        continue-on-error: true
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cartifm:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Boot container and hit the health endpoint
+        run: |
+          set -euo pipefail
+          docker run -d --name cartifm-ci -p 4112:4000 \
+            -e JWT_SECRET=ci-only-secret-not-for-production \
+            -e OWNER_SETUP_TOKEN=ci-owner-token-123456 \
+            cartifm:ci
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4112/api/health; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs cartifm-ci
+          test "${ok:-0}" = "1"
+          docker rm -f cartifm-ci

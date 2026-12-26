@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 760" width="760" height="760" role="img" aria-label="WHOLE LOTTA RED V2 artwork">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a0304"/>
+      <stop offset="0.55" stop-color="#2c0a10"/>
+      <stop offset="1" stop-color="#0a0304"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.75" cy="0.15" r="0.85">
+      <stop offset="0" stop-color="#8e1c2c" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8e1c2c" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.055"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="760" height="760" fill="url(#g)"/>
+  <rect width="760" height="760" fill="url(#glow)"/>
+  <rect x="330" y="531" width="12" height="89" fill="#8e1c2c" fill-opacity="0.1"/><rect x="356" y="436" width="12" height="184" fill="#8e1c2c" fill-opacity="0.15000000000000002"/><rect x="382" y="508" width="12" height="112" fill="#8e1c2c" fill-opacity="0.2"/><rect x="408" y="424" width="12" height="196" fill="#8e1c2c" fill-opacity="0.25"/><rect x="434" y="382" width="12" height="238" fill="#8e1c2c" fill-opacity="0.30000000000000004"/><rect x="460" y="361" width="12" height="259" fill="#8e1c2c" fill-opacity="0.1"/><rect x="486" y="351" width="12" height="269" fill="#8e1c2c" fill-opacity="0.15000000000000002"/><rect x="512" y="466" width="12" height="154" fill="#8e1c2c" fill-opacity="0.2"/><rect x="538" y="403" width="12" height="217" fill="#8e1c2c" fill-opacity="0.25"/><rect x="564" y="492" width="12" height="128" fill="#8e1c2c" fill-opacity="0.30000000000000004"/><rect x="590" y="536" width="12" height="84" fill="#8e1c2c" fill-opacity="0.1"/><rect x="616" y="438" width="12" height="182" fill="#8e1c2c" fill-opacity="0.15000000000000002"/><rect x="642" y="531" width="12" height="89" fill="#8e1c2c" fill-opacity="0.2"/><rect x="668" y="436" width="12" height="184" fill="#8e1c2c" fill-opacity="0.25"/><rect x="694" y="508" width="12" height="112" fill="#8e1c2c" fill-opacity="0.30000000000000004"/><rect x="720" y="424" width="12" height="196" fill="#8e1c2c" fill-opacity="0.1"/><rect x="746" y="382" width="12" height="238" fill="#8e1c2c" fill-opacity="0.15000000000000002"/><rect x="772" y="361" width="12" height="259" fill="#8e1c2c" fill-opacity="0.2"/><rect x="798" y="351" width="12" height="269" fill="#8e1c2c" fill-opacity="0.25"/><rect x="824" y="466" width="12" height="154" fill="#8e1c2c" fill-opacity="0.30000000000000004"/><rect x="850" y="403" width="12" height="217" fill="#8e1c2c" fill-opacity="0.1"/><rect x="876" y="492" width="12" height="128" fill="#8e1c2c" fill-opacity="0.15000000000000002"/>
+  <rect width="760" height="760" filter="url(#grain)" opacity="0.7"/>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" fill="#ffffff">
+    <text x="48" y="72" font-size="15" letter-spacing="6" fill-opacity="0.62">V2</text>
+    <text x="48" y="106" font-size="13" letter-spacing="4" fill-opacity="0.4">2019</text>
+    <text x="48" y="570" font-size="78" font-weight="800" letter-spacing="-3" fill-opacity="0.96">WHOLE LOTTA</text>
+    <text x="48" y="652" font-size="78" font-weight="800" letter-spacing="-3" fill-opacity="0.96">RED V2</text>
+    <text x="48" y="708" font-size="13" letter-spacing="5" fill-opacity="0.5">CARTIFM · ERA ARCHIVE</text>
+    <rect x="48" y="682" width="86" height="3" fill="#8e1c2c"/>
+  </g>
+</svg>

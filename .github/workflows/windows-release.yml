@@ -1,0 +1,157 @@
+name: Windows release (.exe)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver version for the installer (e.g. 0.5.0)'
+        required: true
+        default: '0.5.0'
+      api_base:
+        description: 'Public API origin the desktop app talks to (https://…)'
+        required: true
+        default: 'https://cartifm.example.com'
+      publish_release:
+        description: 'Create a GitHub Release with the installers'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22.13.0'
+
+jobs:
+  build:
+    name: Build Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: windows-desktop
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "${{ github.ref_name }}".TrimStart('v') }
+          if (-not $version) { $version = "0.5.0" }
+          if ($version -notmatch '^\d+\.\d+\.\d+') { throw "Version '$version' is not semver" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "api_base=${{ github.event.inputs.api_base || 'https://cartifm.example.com' }}" >> $env:GITHUB_OUTPUT
+
+      - name: Stamp version + API origin
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          node -e "const fs=require('fs');const p='apps/desktop/src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')" $version
+          node -e "const fs=require('fs');const p='apps/desktop/package.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')" $version
+          $cargo = Get-Content apps/desktop/src-tauri/Cargo.toml -Raw
+          $cargo = $cargo -replace 'version = "0\.5\.0"', "version = `"$version`""
+          Set-Content apps/desktop/src-tauri/Cargo.toml $cargo
+
+      - name: Build web bundle (baked API origin)
+        env:
+          VITE_API_BASE: ${{ steps.version.outputs.api_base }}
+        run: npm run build -w @cartifm/web
+
+      - name: Import code-signing certificate (optional)
+        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'cartifm.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          $pw = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw | Out-Null
+          "TAURI_SIGNING_PRIVATE_KEY=$env:TAURI_SIGNING_PRIVATE_KEY" | Out-Null
+          "SIGNED=true" >> $env:GITHUB_ENV
+
+      - name: Build installers (.exe NSIS + .msi)
+        working-directory: apps/desktop
+        env:
+          VITE_API_BASE: ${{ steps.version.outputs.api_base }}
+        run: npx tauri build --bundles nsis,msi --verbose
+
+      - name: Verify and checksum artifacts
+        id: artifacts
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $nsis = Get-ChildItem -Recurse -Path apps/desktop/src-tauri/target/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS .exe installer was not produced" }
+          $msi = Get-ChildItem -Recurse -Path apps/desktop/src-tauri/target/release/bundle/msi -Filter *.msi | Select-Object -First 1
+
+          $exe = "CartiFM_${version}_x64-setup.exe"
+          Copy-Item $nsis.FullName $exe
+          $size = (Get-Item $exe).Length
+          if ($size -lt 1MB) { throw "Installer suspiciously small ($size bytes)" }
+
+          $sig = Get-AuthenticodeSignature -FilePath $exe
+          Write-Host "Authenticode status: $($sig.Status)"
+
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  $exe" | Out-File -Encoding ascii "SHA256SUMS-windows.txt"
+          if ($msi) {
+            $msiName = "CartiFM_${version}_x64_en-US.msi"
+            Copy-Item $msi.FullName $msiName
+            $msiHash = (Get-FileHash $msiName -Algorithm SHA256).Hash.ToLower()
+            "$msiHash  $msiName" | Out-File -Encoding ascii -Append "SHA256SUMS-windows.txt"
+          }
+          Get-Content SHA256SUMS-windows.txt
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          "sha=$hash" >> $env:GITHUB_OUTPUT
+          "signature=$($sig.Status)" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartifm-windows-${{ steps.version.outputs.version }}
+          path: |
+            CartiFM_*_x64-setup.exe
+            CartiFM_*_x64_en-US.msi
+            SHA256SUMS-windows.txt
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          name: CartiFM v${{ steps.version.outputs.version }}
+          draft: false
+          prerelease: false
+          body: |
+            ## CartiFM v${{ steps.version.outputs.version }} — Windows
+
+            Unsigned installer: `${{ steps.artifacts.outputs.exe }}`
+            SHA-256: `${{ steps.artifacts.outputs.sha }}`
+            Authenticode: `${{ steps.artifacts.outputs.signature }}`
+
+            The desktop client requires the CartiFM API origin `${{ steps.version.outputs.api_base }}`.
+            macOS/iOS builds are separate workflows.
+          files: |
+            CartiFM_*_x64-setup.exe
+            CartiFM_*_x64_en-US.msi
+            SHA256SUMS-windows.txt
