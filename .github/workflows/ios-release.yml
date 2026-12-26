@@ -89,7 +89,7 @@ jobs:
             echo "Signing material present — the .ipa will be signed."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Signing secrets are missing. An UNSIGNED .xcarchive will be built and labelled non-installable. To produce a real .ipa add IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64 and APPLE_TEAM_ID to the repository secrets."
+            echo "::warning::Signing secrets are missing: this run builds CartiFM_<version>_UNSIGNED.ipa (a real IPA container) plus the .xcarchive, labelled NOT INSTALLABLE until it is re-signed with your own Apple ID (Sideloadly/AltStore). Add IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64, APPLE_TEAM_ID and KEYCHAIN_PASSWORD for a directly installable signed .ipa."
           fi
 
       - name: Import certificate + provisioning profile
@@ -273,8 +273,11 @@ jobs:
             echo "\`IOS_PROVISIONING_PROFILE_BASE64\`, \`APPLE_TEAM_ID\` and \`KEYCHAIN_PASSWORD\` to get a"
             echo "directly installable, signed \`.ipa\` from this same workflow."
           } >> "$GITHUB_STEP_SUMMARY"
+          ipa_sha=$(shasum -a 256 "$out" | cut -d' ' -f1)
+          # Readable through the checks API, so the build can be verified without the artifact.
+          echo "::notice title=unsigned ipa::$out | $size bytes | $bundle_id $bundle_version | SHA-256 $ipa_sha | $(grep -c 'Payload/' unsigned-ipa-contents.txt) Payload entries | signed: no"
           echo "ipa=$out" >> "$GITHUB_OUTPUT"
-          echo "sha=$(shasum -a 256 "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha=$ipa_sha" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v5
         with:
