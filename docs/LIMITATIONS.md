@@ -17,7 +17,8 @@ build; anything that works is listed in the README table instead.
   install it until it is re-signed for a device, which Sideloadly/AltStore do with a free Apple ID
   and no Mac (7-day certificate). No Apple Developer certificate, provisioning profile or team id
   exists in this project, so a *signed* `.ipa` — the only kind that installs straight from a file
-  — cannot be produced here. That is the honest ceiling without the account owner's credentials.
+  — cannot be produced here. Verified as built (run 51993315674): 908,522 bytes,
+  `fm.carti.ios 0.5.2`, SHA-256 `0c466839…22b13b`, 72 Payload entries, `signed: no`.
 * The desktop client needs a reachable API origin (`VITE_API_BASE` at build time, overridable at
   runtime from the first-run gate and Account → Server). It does not embed a Node runtime or a
   local database.
