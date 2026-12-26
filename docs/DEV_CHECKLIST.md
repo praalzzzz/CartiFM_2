@@ -5,7 +5,7 @@ Use this before calling any change "done". It mirrors the rules this project is 
 ## Every change
 
 - [ ] `npm run typecheck:all` — zero TypeScript errors (API and web).
-- [ ] `npm test` — 17/17 API tests pass (`node:sqlite` must be available).
+- [ ] `npm test` — 18/18 API tests pass (`node:sqlite` must be available).
 - [ ] `node scripts/probe.mjs` against a dev server — all checks pass, including the
       403 permission boundaries.
 - [ ] `npm run smoke:ui` — every route renders with no runtime errors.

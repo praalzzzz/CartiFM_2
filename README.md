@@ -296,7 +296,7 @@ the desktop and iOS paths run on GitHub-hosted runners.
 ## 8. Testing
 
 ```bash
-npm test                       # 17 API unit + integration tests (node:sqlite)
+npm test                       # 18 API unit + integration tests (node:sqlite)
 node scripts/probe.mjs         # 79 end-to-end HTTP checks against a running server
 npm run smoke:boot             # boots from an empty DB, claims the owner, walks the public API
 npm run smoke:ui               # renders every route in jsdom against the live API
@@ -315,7 +315,8 @@ BASE_URL=https://cartifm-praalzzzzs-projects.vercel.app node scripts/e2e/live-ch
 BASE_URL=https://cartifm-praalzzzzs-projects.vercel.app node scripts/checks/mobile-layout.mjs --shots shots
 ```
 
-`live-check` walks the visitor path over the public internet: health + real catalog rows, signup,
+`live-check` walks the visitor path over the public internet: health + real catalog rows, signup
+(with the blank optional fields the form actually posts),
 session, self-elevation boundary, owner wiring, wrong-password rejection, an owner-only endpoint and
 its 403 for a member, login round-trip, anonymous session, SPA shell. `mobile-layout` drives
 Chromium at 320/360/390 px, landscape and desktop, and fails on base type under 14 px, horizontal
