@@ -177,6 +177,7 @@ artifacts.
 ```bash
 npm test                       # 17 API unit + integration tests (node:sqlite)
 node scripts/probe.mjs         # 79 end-to-end HTTP checks against a running server
+npm run smoke:boot             # boots from an empty DB, claims the owner, walks the public API
 npm run smoke:ui               # renders every route in jsdom against the live API
 npm run typecheck:all          # tsc --noEmit for api + web
 ```

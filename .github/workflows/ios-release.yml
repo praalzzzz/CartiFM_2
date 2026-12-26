@@ -31,9 +31,9 @@ jobs:
     name: Archive, export and verify .ipa
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -221,7 +221,7 @@ jobs:
           echo "No signed .ipa was produced: signing secrets are absent." >> "$GITHUB_STEP_SUMMARY"
           echo "The uploaded .xcarchive cannot be installed on a device." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: cartifm-ios-${{ steps.version.outputs.version }}
           path: |

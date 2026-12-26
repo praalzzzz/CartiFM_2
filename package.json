@@ -30,7 +30,8 @@
     "lint:build": "npm run build -w @cartifm/web",
     "postinstall": "node scripts/generate-icons.mjs && node scripts/generate-era-art.mjs",
     "smoke:ui": "node scripts/uismoke/build.mjs && node scripts/uismoke/run.mjs",
-    "probe": "node scripts/probe.mjs"
+    "probe": "node scripts/probe.mjs",
+    "smoke:boot": "node scripts/boot-smoke.mjs"
   },
   "engines": {
     "node": ">=22.18.0"
