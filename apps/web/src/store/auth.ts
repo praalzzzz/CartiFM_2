@@ -33,7 +33,11 @@ export const useAuth = create<AuthState>((set, get) => ({
     get().refresh();
   },
   register: async (payload) => {
-    const data = await api.post<{ user: User; token?: string }>('/api/auth/register', payload);
+    // Drop blank optional fields: sending `displayName: ''` used to be rejected by the API.
+    const body = Object.fromEntries(
+      Object.entries(payload).filter(([, value]) => typeof value !== 'string' || value.trim() !== ''),
+    );
+    const data = await api.post<{ user: User; token?: string }>('/api/auth/register', body);
     if (data.token) setToken(data.token);
     set({ user: data.user });
   },

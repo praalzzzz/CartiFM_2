@@ -80,7 +80,11 @@ const password = `E2e-${suffix}-Passw0rd`;
 // 3. signup
 let memberCookie = '';
 {
-  const res = await request('/api/auth/register', { method: 'POST', body: { username, password } });
+  // The web form always sends its optional inputs, blank ones included.
+  const res = await request('/api/auth/register', {
+    method: 'POST',
+    body: { username, password, displayName: '', email: '' },
+  });
   memberCookie = cookieFrom(res);
   log('signup', (res.status === 201 || res.status === 200) && Boolean(memberCookie), `HTTP ${res.status}${res.json?.error ? ` — ${res.json.error}` : ''}`);
   const me = await request('/api/auth/me', { cookie: memberCookie });
