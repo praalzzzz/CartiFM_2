@@ -18,6 +18,7 @@ import AdminPage from './pages/Admin';
 import { LoginPage, RegisterPage, OwnerClaimPage } from './pages/Auth';
 import { PlayerBar, FullPlayer, QueueDrawer, EqDrawer } from './components/player';
 import { EraCard, Cover } from './components/tracks';
+import { ServerGate } from './components/ServerGate';
 import { Empty } from './components/ui';
 import {
   CartiLogo,
@@ -362,16 +363,18 @@ export default function App() {
 
   if (isAuthRoute) {
     return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/owner" element={<OwnerClaimPage />} />
-      </Routes>
+      <ServerGate>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/owner" element={<OwnerClaimPage />} />
+        </Routes>
+      </ServerGate>
     );
   }
 
   return (
-    <>
+    <ServerGate>
       <div className="app">
         <Sidebar />
         <main className="main">
@@ -404,6 +407,6 @@ export default function App() {
       {fullOpen && song ? <FullPlayer /> : null}
       {queueOpen ? <QueueDrawer /> : null}
       {eqOpen ? <EqDrawer /> : null}
-    </>
+    </ServerGate>
   );
 }

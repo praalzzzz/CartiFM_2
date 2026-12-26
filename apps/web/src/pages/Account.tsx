@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, API_BASE, BAKED_API_BASE, effectiveApiOrigin, setRuntimeApiBase } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { usePlayer } from '../store/player';
 import { EQ_PRESETS } from '../lib/audio';
@@ -23,7 +23,7 @@ export default function AccountPage() {
   const user = useAuth((s) => s.user);
   const refresh = useAuth((s) => s.refresh);
   const logout = useAuth((s) => s.logout);
-  const [tab, setTab] = useState<'profile' | 'integrations' | 'audio' | 'danger'>('profile');
+  const [tab, setTab] = useState<'profile' | 'integrations' | 'audio' | 'server' | 'danger'>('profile');
   const [providers, setProviders] = useState<Provider[]>([]);
   const [profile, setProfile] = useState({ displayName: '', bio: '', avatarUrl: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
@@ -71,6 +71,7 @@ export default function AccountPage() {
           { id: 'profile', label: 'Profile' },
           { id: 'integrations', label: 'Integrations' },
           { id: 'audio', label: 'Audio' },
+          { id: 'server', label: 'Server' },
           { id: 'danger', label: 'Privacy' },
         ]}
       />
@@ -124,6 +125,8 @@ export default function AccountPage() {
 
       {tab === 'audio' ? <AudioTab /> : null}
 
+      {tab === 'server' ? <ServerTab toast={toast} /> : null}
+
       {tab === 'danger' ? (
         <div className="panel stack" style={{ gap: 12, maxWidth: 560 }}>
           <h3>Delete account</h3>
@@ -144,6 +147,64 @@ export default function AccountPage() {
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ServerTab({ toast }: { toast: (msg: string, kind?: 'ok' | 'error') => void }) {
+  const [value, setValue] = useState(API_BASE);
+  const baked = BAKED_API_BASE || '(same origin as this page)';
+  const current = effectiveApiOrigin();
+
+  return (
+    <div className="panel stack" style={{ gap: 12, maxWidth: 620 }}>
+      <h3>API server</h3>
+      <p className="small muted">
+        The web build talks to the API it was served from. Native apps (Windows, iOS) ship with the hosted origin baked in; point them at a different
+        server here — your own Docker instance, a LAN machine or a preview URL — without reinstalling.
+      </p>
+      <Field label="Active origin">
+        <code className="small">{current}</code>
+      </Field>
+      <Field label="Baked default">
+        <code className="small">{baked}</code>
+      </Field>
+      <Field label="API origin (blank = same origin / baked default)">
+        <input
+          className="input"
+          placeholder="https://cartifm.example.com"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </Field>
+      <div className="row" style={{ gap: 8 }}>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            const next = setRuntimeApiBase(value);
+            if (next && !/^https?:\/\//i.test(next)) {
+              toast('Use a full http(s) origin, e.g. https://cartifm.example.com', 'error');
+              return;
+            }
+            window.location.reload();
+          }}
+        >
+          Save and reload
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            setRuntimeApiBase('');
+            window.location.reload();
+          }}
+        >
+          Reset to default
+        </button>
+      </div>
+      <p className="small muted">
+        Cross-origin servers must allow this app's origin in <code>CORS_ORIGINS</code>; the desktop and iOS shells authenticate with a bearer token instead
+        of a cookie.
+      </p>
     </div>
   );
 }

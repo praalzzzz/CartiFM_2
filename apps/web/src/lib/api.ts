@@ -7,8 +7,41 @@
  * instead of a cross-site cookie.
  */
 
-/** Absolute API origin for native builds; empty string means same-origin. */
-export const API_BASE = String((import.meta as any).env?.VITE_API_BASE ?? '').replace(/\/$/, '');
+/** Absolute API origin baked at build time; empty string means same-origin. */
+export const BAKED_API_BASE = String((import.meta as any).env?.VITE_API_BASE ?? '').replace(/\/$/, '');
+
+/**
+ * Runtime override, editable in Account → Server. Native shells ship with a baked
+ * origin, but a self-hosted API, a different deployment or a local server can be
+ * pointed at without rebuilding the installer. Storage failures are ignored so
+ * private-mode browsers keep the baked value.
+ */
+const RUNTIME_BASE_KEY = 'cartifm.apiOrigin';
+
+export const readRuntimeApiBase = (): string => {
+  try {
+    return String(localStorage.getItem(RUNTIME_BASE_KEY) ?? '').trim().replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+};
+
+/** Effective API origin: runtime override, else the baked value, else same-origin. */
+export const API_BASE = readRuntimeApiBase() || BAKED_API_BASE;
+
+export const setRuntimeApiBase = (value: string): string => {
+  const clean = String(value ?? '').trim().replace(/\/+$/, '');
+  try {
+    if (clean) localStorage.setItem(RUNTIME_BASE_KEY, clean);
+    else localStorage.removeItem(RUNTIME_BASE_KEY);
+  } catch {
+    /* ignored — the caller reports the failure */
+  }
+  return clean;
+};
+
+export const effectiveApiOrigin = (): string =>
+  API_BASE || (typeof window !== 'undefined' ? window.location.origin : '');
 
 const TOKEN_KEY = 'cartifm.token';
 

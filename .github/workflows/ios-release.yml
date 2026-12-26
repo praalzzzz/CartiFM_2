@@ -29,7 +29,8 @@ env:
 jobs:
   build:
     name: Archive, export and verify .ipa
-    runs-on: macos-14
+    # macos-14 / macos-15 are not enabled on every plan; macos-latest always resolves.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
 
@@ -61,10 +62,13 @@ jobs:
           VITE_API_BASE: ${{ steps.version.outputs.api_base }}
         run: npm run build -w @cartifm/web
 
+      # `cap sync` = copy web assets + update native deps (it runs `pod install` itself).
+      # It has no `--project` flag; the CLI resolves capacitor.config.ts from the cwd.
       - name: Sync Capacitor iOS project
         run: |
-          npx cap sync ios --project apps/mobile
-          cd apps/mobile/ios/App && pod install
+          cd apps/mobile
+          npx cap sync ios
+          cd ios/App && pod install
 
       - name: Stamp version into the Xcode project
         run: |

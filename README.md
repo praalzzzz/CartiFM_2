@@ -15,6 +15,28 @@ iOS (Capacitor)   ─┘                    └─ socket.io (Jam)
 
 ---
 
+## 0. Where it runs
+
+| Target | Where | State |
+| --- | --- | --- |
+| Hosted web app | <https://cartifm-praalzzzzs-projects.vercel.app> | Deployed from `main`: static SPA + `/api/*` in a Node function. **Serverless demo tier** — see the caveats below |
+| Windows installer | [Releases → `v0.5.1`](https://github.com/praalzzzz/CartiFM_2/releases) — `CartiFM_0.5.1_x64-setup.exe` (+ `.msi`) | Built by `windows-release.yml` on a `windows-latest` runner, SHA-256 published. Unsigned (no certificate) → SmartScreen warning |
+| iOS | `ios-release.yml` | Signed `.ipa` needs Apple signing secrets; without them the workflow ships an unsigned `.xcarchive` that is **not installable** |
+| Full instance (Jam, persistence, uploads) | `docker compose up -d --build` (below) | Only topology where every feature works: Socket.io and a writable SQLite file |
+
+**The hosted URL may ask you to sign in to Vercel.** The Vercel account's team default is
+`Vercel Authentication: all_except_custom_domains`, which protects every `*.vercel.app`
+hostname, production included. That is a project setting, not app code:
+
+* Project → **Settings → Deployment Protection → Vercel Authentication → Disabled**, or
+* attach a custom domain (custom domains are exempt from the default).
+
+Until then the hosted URL is usable by the Vercel account that owns it, and everyone else gets
+the Vercel login page. The desktop/mobile shells cannot pass that wall either, which is why they
+ship with a server picker (§6).
+
+---
+
 ## 1. What actually works
 
 Everything below is implemented in this repository and was exercised against a running
@@ -40,8 +62,9 @@ server (`scripts/probe.mjs`: **79 checks, 0 failures**) and rendered through jsd
 | Wrapped | Working | monthly/yearly aggregates, personality, MoM trend, canvas share card |
 | Integrations | Partial by design | Last.fm + ListenBrainz are real HTTP clients; Discord RPC is implemented in the desktop shell; Spotify is CSV export only; MusicBrainz is a read-only proxy |
 | Downloads / offline | Working | explicit offline cache (Cache API, listed & removable), IndexedDB local import, Spotify Local Files CSV |
-| Windows `.exe` | Build config complete | Tauri v2 + NSIS/MSI targets; produced by `windows-release.yml` on a `windows-latest` runner. No `.exe` is committed to this repo (see §7) |
-| iOS `.ipa` | Build config complete | Capacitor project, background audio, lock-screen controls; produced by `ios-release.yml` **only with signing secrets**. Unsigned archives are labelled non-installable |
+| Windows `.exe` | Built and published | Tauri v2 + NSIS/MSI. `v0.5.0` produced a real 1.46 MB `CartiFM_0.5.0_x64-setup.exe` (SHA-256 `e23cfbc2…975e9e`, Authenticode `NotSigned`) on a `windows-latest` runner; `v0.5.1` adds the first-run server picker. Installers live in Releases, never in git |
+| iOS `.ipa` | Build config complete | Capacitor project, background audio, lock-screen controls; `ios-release.yml` archives on `macos-latest`. A signed `.ipa` requires Apple signing secrets — without them it uploads an unsigned `.xcarchive` labelled non-installable (see §7) |
+| API origin switching | Working | Native shells bake an origin at build time and can change it at runtime: first-run **Connect to a server** gate + Account → Server |
 
 ## 2. Quick start
 
@@ -171,6 +194,30 @@ Authenticode status, writes `SHA256SUMS-windows.txt`, uploads the artifact and (
 when asked) publishes a Release. Optional code signing uses
 `WINDOWS_CERTIFICATE_BASE64` / `WINDOWS_CERTIFICATE_PASSWORD`.
 
+### Install it
+
+1. Open **Releases → `v0.5.1`** and download `CartiFM_0.5.1_x64-setup.exe`.
+2. Windows shows "Windows protected your PC" because the installer is **unsigned**: *More info
+   → Run anyway*. Compare the download with `SHA256SUMS-windows.txt` in the same release if you
+   want to be sure it is the artifact CI built.
+3. First launch asks which API to talk to (see below). WebView2 is downloaded by the installer
+   if the machine does not have it.
+
+### Choosing the API origin
+
+The installer bakes one origin at build time (`-f api_base=…`). Native shells cannot pass a
+hosted login wall, so the app probes `/api/health` on launch and, if it fails, opens a
+**Connect to a server** screen that says whether the origin answered with HTML (an access wall),
+timed out or is simply the wrong port. From there — or later in **Account → Server** — you can
+point the app at any origin without rebuilding:
+
+* `http://localhost:4000` for a local `docker compose up` / `npm run dev` instance,
+* your own domain if you self-host,
+* the hosted URL once Deployment Protection is disabled for it.
+
+`CORS_ORIGINS` on the server must include the shell origins (`http://tauri.localhost`,
+`tauri://localhost`, `capacitor://localhost`) — the hosted project already does.
+
 ## 7. iOS
 
 `apps/mobile` is a Capacitor 6 project generated into `apps/mobile/ios` with:
@@ -186,16 +233,26 @@ cd apps/mobile/ios/App && pod install && open App.xcworkspace
 
 CI: **Actions → iOS release (.ipa)**. Without signing secrets the workflow builds an
 **unsigned `.xcarchive` and marks it non-installable** — it never claims to have produced an
-`.ipa`. With `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`,
+`.ipa`. The last run of that path is [Actions run 51982905351](https://github.com/praalzzzz/CartiFM_2/actions/runs/51982905351):
+job green in 1 m 37 s, artifact `cartifm-ios-0.5.0` (5.1 MB `.xcarchive`, CocoaPods install,
+`xcodebuild archive` for `generic/platform=iOS`), with the explicit warning *"Signing secrets are
+missing… unsigned .xcarchive"*. That archive is a build product for inspection — it cannot be
+installed on a device. With `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`,
 `IOS_PROVISIONING_PROFILE_BASE64` and `APPLE_TEAM_ID` it archives, exports, then *verifies*
 the result (`Payload/App.app/Info.plist` present, `codesign --verify`, bundle id/version read
 back from the IPA) before uploading and writing a SHA-256. Exact requirements:
 [`docs/SIGNING.md`](docs/SIGNING.md).
 
-**No `.exe` or `.ipa` is committed here.** This sandbox has no Rust toolchain, no Xcode and no
-Apple signing certificate, so neither binary can be produced — or verified — in this
-environment. The workflows are the supported path, and they refuse to publish unverified
-artifacts.
+**Binaries are produced by CI, never committed.** The `.exe` above was built and published by
+`windows-release.yml`. No `.ipa` exists: Apple requires a certificate, a provisioning profile
+and a team id that only the account owner can issue, and a renamed `.xcarchive` is not an
+`.ipa`. Adding the five secrets in [`docs/SIGNING.md`](docs/SIGNING.md) turns the same workflow
+into a signed installable build; until then it uploads an unsigned archive and labels it
+non-installable.
+
+Local builds in this repository's dev container are limited to what the sandbox has: Node,
+TypeScript, Vite and the jsdom/HTTP test suites. Rust and Xcode are absent there, which is why
+the desktop and iOS paths run on GitHub-hosted runners.
 
 ## 8. Testing
 

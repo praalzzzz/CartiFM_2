@@ -94,6 +94,16 @@ curl -fsS http://127.0.0.1:4000/api/health
   | Read-only browsing, audio proxying, accounts (stateless JWT) | Jam (Socket.io) needs a long-lived process — the UI shows an explicit "realtime link unavailable" banner |
   | Owner claim, catalog browsing, downloads of authorised audio | Server-side uploads/`/media` are ephemeral, no persistent disk |
 
+  > **Deployment Protection:** new projects inherit the team default
+  > `defaultDeploymentProtection.ssoProtection = all_except_custom_domains`, which puts every
+  > `*.vercel.app` URL (production included) behind Vercel Authentication. Visitors — and the
+  > desktop/mobile shells, which have no Vercel session — get the Vercel login page instead of
+  > the app. Turn it off in **Project → Settings → Deployment Protection → Vercel
+  > Authentication → Disabled**, or attach a custom domain (custom domains are exempt). The
+  > REST API field is `ssoProtection: null` on `PATCH /v9/projects/{id}`; the connector used to
+  > create this deployment does not expose it, so it is the one step that cannot be automated
+  > from a shell.
+
   Deploy it yourself with `vercel --prod` (or import the repo in the Vercel dashboard). Set
   `JWT_SECRET` (required in production), `DB_PATH=/tmp/cartifm.db`, `UPLOAD_DIR=/tmp/uploads`,
   `CARTIFM_ROOT=/var/task`, and optionally `OWNER_SETUP_TOKEN` to claim the Owner account.
