@@ -296,13 +296,23 @@ export function upsertRecord(rec: RawRecord, opts: { trusted?: boolean } = {}): 
   return existingRows.some((r) => r.id === song!.id) ? 'updated' : 'inserted';
 }
 
+/**
+ * The seed snapshot, embedded by scripts/build-serverless.mjs for deployments where the
+ * `data/` directory is not part of the function bundle (Vercel only allows one includeFiles
+ * glob, and the catalog must not depend on it).
+ */
+declare global {
+  // eslint-disable-next-line no-var
+  var __CARTIFM_SEED_TSV__: string | undefined;
+}
+
 /** Import the checked-in seed snapshot (real rows captured from the trackers). */
 export function importSeed(file = path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')): ImportResult {
   ensureEras();
   ensureEraAlbums();
   const result: ImportResult = { imported: 0, updated: 0, skipped: 0, groups: new Set() };
-  if (!fs.existsSync(file)) return result;
-  const text = fs.readFileSync(file, 'utf8');
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : (globalThis.__CARTIFM_SEED_TSV__ ?? '');
+  if (!text.trim()) return result;
   const [headerLine, ...lines] = text.split(/\r?\n/).filter((l) => l.trim());
   const headers = headerLine.split('\t');
   tx(() => {

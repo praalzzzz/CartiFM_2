@@ -20,7 +20,7 @@ import { Server as SocketServer } from 'socket.io';
 
 import { env, ROOT_DIR } from './env.ts';
 import { get, run } from './db.ts';
-import { attachUser, ensureOwnerSetup } from './auth.ts';
+import { attachUser, ensureOwnerSetup, ownerDiagnostics } from './auth.ts';
 import { catalogStats, ensureEraAlbums, ensureEras, importSeed } from './music/catalog.ts';
 import { allSettings } from './settings.ts';
 import { registerJamSockets } from './services/jam.ts';
@@ -32,6 +32,15 @@ import audioRoutes from './routes/audio.ts';
 import jamRoutes from './routes/jam.ts';
 import adminRoutes from './routes/admin.ts';
 import integrationRoutes from './routes/integrations.ts';
+
+/** Version reported by /api/health and /api/_diag. */
+const SERVICE_VERSION = '0.5.2';
+
+/** Serverless (Vercel): the platform owns the HTTP server and there is no Socket.io. */
+const SERVERLESS = Boolean(process.env.VERCEL);
+
+const escapeHtml = (value: unknown) =>
+  String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string);
 
 const app = express();
 const server = http.createServer(app);
@@ -92,7 +101,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'cartifm-api',
-    version: '0.5.0',
+    version: SERVICE_VERSION,
     time: new Date().toISOString(),
     catalog: catalogStats(),
     settings: allSettings(),
@@ -106,6 +115,102 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api', catalogRoutes);
 app.use('/api', libraryRoutes);
+
+// --- boot + ops diagnostics --------------------------------------------------
+// Registered before the SPA/404 handlers: Express matches in order, so a catch-all 404 above
+// this route would swallow /api/_diag exactly when it is needed most.
+// Journal the boot once so the console shows a sync row for first start.
+if (!SERVERLESS) registerJamSockets(io);
+
+// --- boot -------------------------------------------------------------------
+/** Captured so /api/_diag can explain a half-started instance instead of just 500s. */
+const bootReport: { ok: boolean; step: string; error?: string; at: string } = {
+  ok: true,
+  step: 'done',
+  at: new Date().toISOString(),
+};
+
+function boot() {
+  const step = (name: string, fn: () => void) => {
+    bootReport.step = name;
+    fn();
+  };
+  step('ensureEras', () => ensureEras());
+  step('ensureEraAlbums', () => ensureEraAlbums());
+  const seedStats = catalogStats();
+  if (seedStats.songs === 0) {
+    step('importSeed', () => {
+      const result = importSeed();
+      console.log(`[cartifm] seeded catalog: ${result.imported} songs imported, ${result.skipped} skipped`);
+    });
+  }
+  step('ensureOwnerSetup', () => ensureOwnerSetup((msg) => console.log(msg)));
+}
+
+try {
+  boot();
+} catch (error: any) {
+  bootReport.ok = false;
+  bootReport.error = error?.message ?? String(error);
+  console.error('[cartifm] boot failed at', bootReport.step, '-', bootReport.error);
+}
+
+/**
+ * Ops endpoint: enough to diagnose a deployment without leaking secrets — versions,
+ * resolved paths, which env keys are present (booleans) and the boot failure, if any.
+ */
+app.get(['/api/_diag', '/_diag'], (req, res) => {
+  // Always 200: proxies and monitors treat a 5xx as "no body", which is exactly when the
+  // report matters. The verdict lives in the `boot` row / `ok` field.
+  res.status(200);
+  if (req.query.format === 'text') {
+    res.type('text/plain; charset=utf-8');
+    return res.send(
+      [
+        `service    ${SERVICE_VERSION}`,
+        `node       ${process.version}`,
+        `mode       ${SERVERLESS ? 'serverless' : 'long-lived'}`,
+        `boot       ${bootReport.ok ? 'ok' : `FAILED at ${bootReport.step}`}${bootReport.error ? `: ${bootReport.error}` : ''}`,
+        `root       ${ROOT_DIR}`,
+        `data dir   ${env.DATA_DIR} (${fs.existsSync(env.DATA_DIR) ? 'present' : 'missing'})`,
+        `owner      ${JSON.stringify(ownerDiagnostics())}`,
+        `seed file  ${path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')} (${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : `missing${globalThis.__CARTIFM_SEED_TSV__ ? ' — embedded snapshot in use' : ''}`})`,
+        `db         ${env.DB_PATH} (${fs.existsSync(env.DB_PATH) ? 'written' : 'not created'})`,
+        `upload dir ${env.UPLOAD_DIR}`,
+        `catalog    ${JSON.stringify(catalogStats())}`,
+        `env        JWT_SECRET=${Boolean(process.env.JWT_SECRET)} OWNER_SETUP_TOKEN=${Boolean(env.OWNER_SETUP_TOKEN)} CARTIFM_ROOT=${Boolean(process.env.CARTIFM_ROOT)} DB_PATH=${Boolean(process.env.DB_PATH)}`,
+      ].join('\n'),
+    );
+  }
+  res.format({
+    html: () =>
+      res.send(
+        `<!doctype html><meta charset="utf-8"><title>CartiFM diagnostics</title>` +
+          `<style>body{font:14px/1.5 ui-monospace,monospace;background:#08080a;color:#e7e7ea;padding:24px}` +
+          `code{background:#161619;padding:1px 4px;border-radius:4px}td{padding:2px 10px 2px 0;vertical-align:top}</style>` +
+          `<h1>CartiFM diagnostics</h1><table>` +
+          `<tr><td>service</td><td>${SERVICE_VERSION}</td></tr>` +
+          `<tr><td>node</td><td>${process.version}</td></tr>` +
+          `<tr><td>mode</td><td>${SERVERLESS ? 'serverless' : 'long-lived'}</td></tr>` +
+          `<tr><td>boot</td><td><b>${bootReport.ok ? 'ok' : `FAILED at ${bootReport.step}`}</b> ` +
+          `${bootReport.error ? `<code>${escapeHtml(bootReport.error)}</code>` : ''}</td></tr>` +
+          `<tr><td>root</td><td>${escapeHtml(ROOT_DIR)}</td></tr>` +
+          `<tr><td>data dir</td><td>${escapeHtml(env.DATA_DIR)} (${fs.existsSync(env.DATA_DIR) ? 'present' : 'missing'})</td></tr>` +
+          `<tr><td>seed file</td><td>${escapeHtml(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv'))} ` +
+          `(${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : 'missing'})</td></tr>` +
+          `<tr><td>db</td><td>${escapeHtml(env.DB_PATH)} (${fs.existsSync(env.DB_PATH) ? 'written' : 'not created'})</td></tr>` +
+          `<tr><td>upload dir</td><td>${escapeHtml(env.UPLOAD_DIR)}</td></tr>` +
+          `<tr><td>catalog</td><td>${JSON.stringify(catalogStats())}</td></tr>` +
+          `<tr><td>env present</td><td>JWT_SECRET=${Boolean(process.env.JWT_SECRET)} ` +
+          `OWNER_SETUP_TOKEN=${Boolean(env.OWNER_SETUP_TOKEN)} CARTIFM_ROOT=${Boolean(process.env.CARTIFM_ROOT)} ` +
+          `DB_PATH=${Boolean(process.env.DB_PATH)}</td></tr>` +
+          `</table>`,
+      ),
+    json: () => res.json({ ...bootReport, node: process.version, serverless: SERVERLESS, root: ROOT_DIR, catalog: catalogStats() }),
+    default: () => res.json({ ...bootReport, node: process.version }),
+  });
+});
+
 
 // Static artwork + uploads
 const artDirs = [path.join(ROOT_DIR, 'apps/web/public/art'), path.join(ROOT_DIR, 'apps/web/dist/art')];
@@ -143,22 +248,9 @@ app.use((error: any, req: express.Request, res: express.Response, _next: express
   res.status(error?.status ?? 500).json({ error: error?.message ?? 'Internal server error' });
 });
 
-// Journal the boot once so the console shows a sync row for first start.
-const SERVERLESS = Boolean(process.env.VERCEL);
-if (!SERVERLESS) registerJamSockets(io);
-
-// --- boot -------------------------------------------------------------------
-ensureEras();
-ensureEraAlbums();
-const seedStats = catalogStats();
-if (seedStats.songs === 0) {
-  const result = importSeed();
-  console.log(`[cartifm] seeded catalog: ${result.imported} songs imported, ${result.skipped} skipped`);
-}
-ensureOwnerSetup((msg) => console.log(msg));
-
 const host = '0.0.0.0';
-if (SERVERLESS) {
+// CARTIFM_NO_LISTEN is set by the serverless wrapper when it imports the bundle as a library.
+if (SERVERLESS || process.env.CARTIFM_NO_LISTEN === '1') {
   // The platform owns the HTTP server; api/index.ts forwards requests into `app`.
   console.log(`[cartifm] serverless mode — catalog: ${catalogStats().songs} songs`);
 } else server.listen(env.PORT, host, () => {

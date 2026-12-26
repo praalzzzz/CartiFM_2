@@ -213,24 +213,76 @@ jobs:
           echo "sha=$hash" >> "$GITHUB_OUTPUT"
           echo "ipa=$out" >> "$GITHUB_OUTPUT"
 
-      - name: Package unsigned archive (non-installable)
+      # No Apple certificate? Still ship a real .ipa. An unsigned .ipa is a valid IPA container
+      # (Payload/App.app) that re-signing tools sign with the user's own Apple ID on their
+      # machine — Sideloadly / AltStore / ios-deploy with a free account (7-day profile), or a
+      # paid developer account for longer. We never call it installable as-is.
+      - name: Package unsigned .ipa (resignable) + archive
         if: steps.signing.outputs.signed != 'true'
+        id: unsigned
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          zip -qry "CartiFM_${{ steps.version.outputs.version }}_UNSIGNED_noninstallable.xcarchive.zip" CartiFM.xcarchive
-          shasum -a 256 "CartiFM_${{ steps.version.outputs.version }}_UNSIGNED_noninstallable.xcarchive.zip" > SHA256SUMS-ios.txt
+          version="${{ steps.version.outputs.version }}"
+          APP="CartiFM.xcarchive/Products/Applications/App.app"
+          if [ ! -f "$APP/Info.plist" ]; then
+            echo "::error::archive does not contain Products/Applications/App.app"
+            exit 1
+          fi
+
+          rm -rf ipa-root && mkdir -p ipa-root/Payload
+          cp -R "$APP" ipa-root/Payload/
+          # Drop a stale signature/profile so re-signing tools start from a clean bundle.
+          rm -rf "ipa-root/Payload/App.app/_CodeSignature"
+          rm -f "ipa-root/Payload/App.app/embedded.mobileprovision"
+
+          out="CartiFM_${version}_UNSIGNED.ipa"
+          ( cd ipa-root && zip -qry "../$out" Payload )
+          size=$(stat -f%z "$out")
+          if [ "$size" -lt 500000 ]; then
+            echo "::error::$out is only $size bytes — refusing to upload"
+            exit 1
+          fi
+          unzip -l "$out" | tee unsigned-ipa-contents.txt
+          if ! grep -q 'Payload/App.app/Info.plist' unsigned-ipa-contents.txt; then
+            echo "::error::$out is missing Payload/App.app/Info.plist"
+            exit 1
+          fi
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          bundle_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          echo "unsigned .ipa: $out ($size bytes, $bundle_id $bundle_version)"
+
+          archive="CartiFM_${version}_UNSIGNED.xcarchive.zip"
+          zip -qry "$archive" CartiFM.xcarchive
+          {
+            shasum -a 256 "$out"
+            shasum -a 256 "$archive"
+          } > SHA256SUMS-ios.txt
           cat SHA256SUMS-ios.txt
-          echo "### iOS build state" >> "$GITHUB_STEP_SUMMARY"
-          echo "No signed .ipa was produced: signing secrets are absent." >> "$GITHUB_STEP_SUMMARY"
-          echo "The uploaded .xcarchive cannot be installed on a device." >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "### iOS build state — unsigned"
+            echo ""
+            echo "* \`$out\` — a real IPA container (Payload/App.app, $bundle_id $bundle_version) that is **not signed**."
+            echo "* \`$archive\` — the raw Xcode archive, for inspection or your own export."
+            echo "* SHA-256 in \`SHA256SUMS-ios.txt\`."
+            echo ""
+            echo "**Installing it requires your own Apple ID.** Sign with Sideloadly or AltStore"
+            echo "(free account: 7-day profile, re-sign weekly) or a paid developer account, then install."
+            echo "Add \`IOS_CERTIFICATE_BASE64\`, \`IOS_CERTIFICATE_PASSWORD\`,"
+            echo "\`IOS_PROVISIONING_PROFILE_BASE64\`, \`APPLE_TEAM_ID\` and \`KEYCHAIN_PASSWORD\` to get a"
+            echo "directly installable, signed \`.ipa\` from this same workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "ipa=$out" >> "$GITHUB_OUTPUT"
+          echo "sha=$(shasum -a 256 "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v5
         with:
           name: cartifm-ios-${{ steps.version.outputs.version }}
           path: |
             CartiFM_*.ipa
-            ${{ runner.temp }}/CartiFM_*_UNSIGNED_noninstallable.xcarchive.zip
+            ${{ runner.temp }}/CartiFM_*_UNSIGNED.xcarchive.zip
+            ${{ runner.temp }}/unsigned-ipa-contents.txt
             SHA256SUMS-ios.txt
             ${{ runner.temp }}/codesign.txt
           if-no-files-found: warn

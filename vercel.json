@@ -2,32 +2,64 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --ignore-scripts --no-audit --no-fund && node scripts/generate-icons.mjs && node scripts/generate-era-art.mjs",
-  "buildCommand": "npm run build -w @cartifm/web",
+  "buildCommand": "npm run build -w @cartifm/web && node scripts/build-serverless.mjs",
   "outputDirectory": "apps/web/dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "data/seed/**",
+      "includeFiles": "api/_bundle.mjs",
       "memory": 1024,
       "maxDuration": 30
+    },
+    "api/diag.ts": {
+      "memory": 512,
+      "maxDuration": 15
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" },
-    { "source": "/socket.io/:path*", "destination": "/api/index" },
-    { "source": "/((?!api/|socket\\.io/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/_diag",
+      "destination": "/api/diag"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/socket.io/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/|socket\\.io/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/api/(.*)",
-      "headers": [{ "key": "cache-control", "value": "no-store" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "no-store"
+        }
+      ]
     },
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "cache-control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/brand/(.*)",
-      "headers": [{ "key": "cache-control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=604800"
+        }
+      ]
     }
   ]
 }
