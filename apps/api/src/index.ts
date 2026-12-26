@@ -20,7 +20,7 @@ import { Server as SocketServer } from 'socket.io';
 
 import { env, ROOT_DIR } from './env.ts';
 import { get, run } from './db.ts';
-import { attachUser, ensureOwnerSetup } from './auth.ts';
+import { attachUser, ensureOwnerSetup, ownerDiagnostics } from './auth.ts';
 import { catalogStats, ensureEraAlbums, ensureEras, importSeed } from './music/catalog.ts';
 import { allSettings } from './settings.ts';
 import { registerJamSockets } from './services/jam.ts';
@@ -173,6 +173,7 @@ app.get(['/api/_diag', '/_diag'], (req, res) => {
         `boot       ${bootReport.ok ? 'ok' : `FAILED at ${bootReport.step}`}${bootReport.error ? `: ${bootReport.error}` : ''}`,
         `root       ${ROOT_DIR}`,
         `data dir   ${env.DATA_DIR} (${fs.existsSync(env.DATA_DIR) ? 'present' : 'missing'})`,
+        `owner      ${JSON.stringify(ownerDiagnostics())}`,
         `seed file  ${path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')} (${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : `missing${globalThis.__CARTIFM_SEED_TSV__ ? ' — embedded snapshot in use' : ''}`})`,
         `db         ${env.DB_PATH} (${fs.existsSync(env.DB_PATH) ? 'written' : 'not created'})`,
         `upload dir ${env.UPLOAD_DIR}`,

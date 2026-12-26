@@ -254,13 +254,38 @@ export function consumeOwnerToken(token: string): boolean {
   return true;
 }
 
+/**
+ * Owner wiring as the instance sees it. `bootstrapPasswordVerified` is the important one for
+ * deployments: it hashes nothing and reveals nothing, it just confirms that the password the
+ * deployment was configured with is the password the owner account actually accepts — which is
+ * what makes "log in as the owner" verifiable without ever moving a secret around.
+ */
+export function ownerDiagnostics() {
+  const owner = get(
+    'SELECT id, username, role, is_owner, password_hash FROM users WHERE username = ? AND deleted_at IS NULL',
+    env.OWNER_USERNAME,
+  );
+  return {
+    username: env.OWNER_USERNAME,
+    exists: !!owner,
+    role: (owner?.role as string | undefined) ?? null,
+    isOwner: !!owner?.is_owner,
+    bootstrapConfigured: Boolean(env.OWNER_BOOTSTRAP_PASSWORD),
+    bootstrapPasswordVerified:
+      !!owner && Boolean(env.OWNER_BOOTSTRAP_PASSWORD) && checkPassword(env.OWNER_BOOTSTRAP_PASSWORD, owner.password_hash),
+  };
+}
+
 export function ownerStatus() {
   const owner = get('SELECT id, username, role, is_owner FROM users WHERE username = ?', env.OWNER_USERNAME);
   const pending = get('SELECT id FROM owner_setup WHERE used_at IS NULL');
+  const diag = ownerDiagnostics();
   return {
     ownerUsername: env.OWNER_USERNAME,
     claimed: !!owner && owner.role === 'owner',
     pendingSetup: !!pending,
+    bootstrapConfigured: diag.bootstrapConfigured,
+    bootstrapPasswordVerified: diag.bootstrapPasswordVerified,
   };
 }
 

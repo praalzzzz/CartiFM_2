@@ -30,6 +30,8 @@ jobs:
       - name: Probe
         env:
           INPUT_BASE: ${{ github.event.inputs.base_url }}
+          OWNER_USERNAME: ${{ secrets.OWNER_USERNAME || 'prlz' }}
+          OWNER_PASSWORD: ${{ secrets.OWNER_BOOTSTRAP_PASSWORD }}
         run: |
           set +e
           set -o pipefail
@@ -66,4 +68,17 @@ jobs:
           head -c 6000 "$report" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "first: $first_line"
+
+          # The functional check: signup/login/session/owner boundaries, over the public URL.
+          BASE_URL="$BASE" node scripts/e2e/live-check.mjs 2>&1 | tee "${RUNNER_TEMP}/live.txt"
+          live=$(tail -c 1800 "${RUNNER_TEMP}/live.txt" | tr '\n' ' ' | sed 's/%/%25/g')
+          echo "::error title=live checks::$live"
+          {
+            echo
+            echo "### Live checks"
+            echo '```'
+            cat "${RUNNER_TEMP}/live.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
           exit 0
