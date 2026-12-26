@@ -62,10 +62,13 @@ jobs:
           VITE_API_BASE: ${{ steps.version.outputs.api_base }}
         run: npm run build -w @cartifm/web
 
+      # `cap sync` = copy web assets + update native deps (it runs `pod install` itself).
+      # It has no `--project` flag; the CLI resolves capacitor.config.ts from the cwd.
       - name: Sync Capacitor iOS project
         run: |
-          npx cap sync ios --project apps/mobile
-          cd apps/mobile/ios/App && pod install
+          cd apps/mobile
+          npx cap sync ios
+          cd ios/App && pod install
 
       - name: Stamp version into the Xcode project
         run: |
