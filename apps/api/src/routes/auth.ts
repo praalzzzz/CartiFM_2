@@ -39,11 +39,22 @@ const setSession = (res: express.Response, user: any) => {
   return token;
 };
 
+/**
+ * Optional fields must tolerate the empty string: a form that always sends its inputs (as the
+ * web client does) would otherwise fail validation with "String must contain at least 1
+ * character(s)" the moment the user leaves an optional field blank.
+ */
+const optionalText = (max: number) =>
+  z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().max(max).optional());
+
 const registerSchema = z.object({
   username: z.string().min(3).max(24),
   password: z.string().min(8).max(200),
-  email: z.string().email().max(200).optional().or(z.literal('')),
-  displayName: z.string().min(1).max(60).optional(),
+  email: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().email().max(200).optional(),
+  ),
+  displayName: optionalText(60),
 });
 
 router.post('/register', authLimiter, (req, res) => {

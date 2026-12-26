@@ -222,6 +222,18 @@ test('owner bootstraps once with the setup token and gets full powers', async ()
   assert.ok(exported.data.songs.length > 50);
 });
 
+test('signup accepts blank optional fields (the web form always sends them)', async () => {
+  const attempt = await api('POST', '/api/auth/register', {
+    username: 'blankoptionals',
+    password: 'hunter2hunter2',
+    displayName: '',
+    email: '',
+  });
+  assert.equal(attempt.status, 201, JSON.stringify(attempt.data));
+  assert.equal(attempt.data.user.displayName, 'blankoptionals');
+  assert.equal(attempt.data.user.email ?? null, null);
+});
+
 test('public signup cannot take the owner username', async () => {
   const attempt = await api('POST', '/api/auth/register', { username: 'prlz', password: 'hunter2hunter2' });
   assert.equal(attempt.status, 403);
