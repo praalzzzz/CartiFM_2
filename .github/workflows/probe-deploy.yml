@@ -38,7 +38,7 @@ jobs:
             BASE=$(grep -m1 -E '^https://' scripts/probe-trigger.txt || true)
           fi
           BASE="${BASE:-https://cartifm-praalzzzzs-projects.vercel.app}"
-          echo "probing $BASE
+          echo "probing $BASE"
           report="${RUNNER_TEMP}/probe.txt"
           : > "$report"
           for path in "/api/health" "/api/_diag?format=text" "/api/_diag" "/"; do
