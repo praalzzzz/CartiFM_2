@@ -248,16 +248,41 @@ router.get('/discord/payload', requireAuth, (req, res) => {
 /** CSV export that Soundiiz / TuneMyMusic accept for Spotify import. */
 router.get('/spotify/export', requireAuth, (req, res) => {
   const eraSlug = req.query.era ? String(req.query.era) : null;
-  const rows = eraSlug
-    ? all(
-        `SELECT s.title, e.name AS era FROM songs s JOIN eras e ON e.id = s.era_id
-         WHERE e.slug = ? AND s.is_primary = 1 AND s.status = 'active' ORDER BY s.track_number`,
-        eraSlug,
-      )
-    : all(
-        `SELECT s.title, e.name AS era FROM songs s JOIN eras e ON e.id = s.era_id
-         WHERE s.is_primary = 1 AND s.status = 'active' ORDER BY e.sort_order, s.track_number`,
-      );
+  const playlistId = req.query.playlist ? Number(req.query.playlist) : null;
+  const likesOnly = req.query.likes === '1';
+
+  let rows: any[];
+  if (playlistId) {
+    const playlist = get('SELECT * FROM playlists WHERE id = ?', playlistId);
+    if (!playlist) return res.status(404).json({ error: 'Playlist not found' });
+    if (playlist.user_id !== req.user!.id && !playlist.is_public && req.user!.role !== 'owner') {
+      return res.status(403).json({ error: 'This playlist is private' });
+    }
+    rows = all(
+      `SELECT s.title, e.name AS era FROM playlist_items pi
+       JOIN songs s ON s.id = pi.song_id LEFT JOIN eras e ON e.id = s.era_id
+       WHERE pi.playlist_id = ? AND s.status = 'active' ORDER BY pi.position`,
+      playlistId,
+    );
+  } else if (likesOnly) {
+    rows = all(
+      `SELECT s.title, e.name AS era FROM likes l JOIN songs s ON s.id = l.song_id
+       LEFT JOIN eras e ON e.id = s.era_id
+       WHERE l.user_id = ? AND s.status = 'active' ORDER BY l.created_at DESC`,
+      req.user!.id,
+    );
+  } else if (eraSlug) {
+    rows = all(
+      `SELECT s.title, e.name AS era FROM songs s JOIN eras e ON e.id = s.era_id
+       WHERE e.slug = ? AND s.is_primary = 1 AND s.status = 'active' ORDER BY s.track_number`,
+      eraSlug,
+    );
+  } else {
+    rows = all(
+      `SELECT s.title, e.name AS era FROM songs s JOIN eras e ON e.id = s.era_id
+       WHERE s.is_primary = 1 AND s.status = 'active' ORDER BY e.sort_order, s.track_number`,
+    );
+  }
   const lines = ['track,artist,album', ...rows.map((r) => `"${String(r.title).replace(/"/g, '""')}","Playboi Carti","${String(r.era ?? 'CartiFM').replace(/"/g, '""')}"`)];
   res.setHeader('content-type', 'text/csv; charset=utf-8');
   res.setHeader('content-disposition', 'attachment; filename="cartifm-spotify-export.csv"');

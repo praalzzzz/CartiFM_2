@@ -76,7 +76,8 @@ export function LibraryPage() {
           <button className="btn" onClick={() => setCreating(true)}>
             <IconPlus size={14} /> New playlist
           </button>
-          <a className="btn btn-ghost btn-sm" href="/api/integrations/spotify/export" title="CSV for Soundiiz / TuneMyMusic">
+          <Link className="btn btn-ghost btn-sm" to="/downloads" title="Store music offline / import local files">Downloads</Link>
+          <a className="btn btn-ghost btn-sm" href="/api/integrations/spotify/export?likes=1" title="CSV of your liked songs for Soundiiz / TuneMyMusic">
             <IconDownload size={13} /> Export CSV
           </a>
         </div>
@@ -179,7 +180,7 @@ export function PlaylistPage() {
             <button className="btn btn-primary" onClick={() => play(data.songs.filter((s) => s.audio), 0)} disabled={!data.songs.length}>
               Play
             </button>
-            <a className="btn btn-ghost btn-sm" href={`/api/integrations/spotify/export`} title="Export as CSV">
+            <a className="btn btn-ghost btn-sm" href={`/api/integrations/spotify/export?playlist=${id}`} title="Export this playlist as CSV">
               <IconDownload size={13} /> Export
             </a>
             {isOwner ? (

@@ -46,7 +46,7 @@ server (`scripts/probe.mjs`: **79 checks, 0 failures**) and rendered through jsd
 ## 2. Quick start
 
 ```bash
-# Node 22.13+ (node:sqlite is still flagged experimental)
+# Node 22.18+ (native TypeScript execution; node:sqlite is still flagged experimental)
 npm install          # installs api + web + desktop + mobile workspaces
 npm run dev          # seeds on first run, then API :4000 and web :5173
 ```

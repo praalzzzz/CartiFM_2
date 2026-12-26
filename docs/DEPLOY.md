@@ -7,7 +7,7 @@ keeps cookies, WebSockets and media same-origin, which the player depends on.
 
 | Thing | Why |
 | --- | --- |
-| Node **22.13+** | `node:sqlite` (still behind `--experimental-sqlite`) and native TS execution |
+| Node **22.18+** | native TypeScript execution (type stripping is on by default) and `node:sqlite` behind `--experimental-sqlite` |
 | 512 MB RAM, 1 vCPU | SQLite + Express are light; media streaming is proxied, not transcoded |
 | Persistent volume | `DB_PATH` and `UPLOAD_DIR` must survive restarts |
 | Outbound HTTPS | tracker sync (Google Sheets), audio proxy, Last.fm/ListenBrainz/MusicBrainz |

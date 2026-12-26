@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '22.13.0'
+  NODE_VERSION: '22.22.0'
 
 jobs:
   api:
@@ -25,15 +25,25 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Toolchain info
+        run: |
+          node -v
+          npm -v
+          node -e "console.log('node:sqlite + type stripping are required; node', process.version)"
+
       - name: Seed catalog (verifies the tracker snapshot parses)
-        run: npm run seed
+        run: |
+          set -euo pipefail
+          DB_PATH="$RUNNER_TEMP/ci-seed.db" UPLOAD_DIR="$RUNNER_TEMP/ci-uploads" \
+            node --experimental-sqlite apps/api/src/scripts/seed.ts
         env:
-          DB_PATH: ${{ runner.temp }}/ci-seed.db
+          NODE_ENV: development
       - name: Unit + integration tests
         run: npm test
         env:
           NODE_ENV: test
           DB_PATH: ${{ runner.temp }}/ci-test.db
+          UPLOAD_DIR: ${{ runner.temp }}/ci-uploads
       - name: Boot smoke test
         run: |
           set -euo pipefail
