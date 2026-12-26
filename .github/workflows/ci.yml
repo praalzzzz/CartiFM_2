@@ -47,7 +47,8 @@ jobs:
       - name: Boot smoke test
         run: |
           set -euo pipefail
-          DB_PATH="$RUNNER_TEMP/ci-boot.db" PORT=4111 NODE_ENV=test OWNER_SETUP_TOKEN=ci-token-please-change \
+          DB_PATH="$RUNNER_TEMP/ci-boot.db" UPLOAD_DIR="$RUNNER_TEMP/ci-uploads" PORT=4111 NODE_ENV=test \
+            OWNER_SETUP_TOKEN=ci-token-please-change JWT_SECRET=ci-only-secret \
             node --experimental-sqlite apps/api/src/index.ts > "$RUNNER_TEMP/api.log" 2>&1 &
           API_PID=$!
           for i in $(seq 1 40); do
@@ -55,10 +56,27 @@ jobs:
             sleep 1
           done
           cat "$RUNNER_TEMP/health.json"
+          jq -e '.ok == true' "$RUNNER_TEMP/health.json" > /dev/null
+          jq -e '.catalog.songs > 0' "$RUNNER_TEMP/health.json" > /dev/null
+
           curl -fsS http://127.0.0.1:4111/api/home > "$RUNNER_TEMP/home.json"
-          jq -e '.heroEra.slug' "$RUNNER_TEMP/home.json" > /dev/null
+          jq -e '.hero.era.slug' "$RUNNER_TEMP/home.json" > /dev/null
+          jq -e '.recent | length > 0' "$RUNNER_TEMP/home.json" > /dev/null
+
+          curl -fsS http://127.0.0.1:4111/api/eras > "$RUNNER_TEMP/eras.json"
+          jq -e '.eras | length >= 10' "$RUNNER_TEMP/eras.json" > /dev/null
+
           curl -fsS 'http://127.0.0.1:4111/api/search?q=vamp' > "$RUNNER_TEMP/search.json"
           jq -e '.songs | length > 0' "$RUNNER_TEMP/search.json" > /dev/null
+
+          curl -fsS http://127.0.0.1:4111/api/announcements > "$RUNNER_TEMP/news.json"
+          jq -e '.announcements' "$RUNNER_TEMP/news.json" > /dev/null
+
+          SONG=$(jq -r '.recent[0].id' "$RUNNER_TEMP/home.json")
+          curl -fsS "http://127.0.0.1:4111/api/songs/$SONG" > "$RUNNER_TEMP/song.json"
+          jq -e '.song.id' "$RUNNER_TEMP/song.json" > /dev/null
+          jq -e '.versions | length > 0' "$RUNNER_TEMP/song.json" > /dev/null
+          echo "boot smoke: ok (song $SONG)"
           kill $API_PID
 
   web:
