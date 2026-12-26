@@ -173,7 +173,7 @@ app.get(['/api/_diag', '/_diag'], (req, res) => {
         `boot       ${bootReport.ok ? 'ok' : `FAILED at ${bootReport.step}`}${bootReport.error ? `: ${bootReport.error}` : ''}`,
         `root       ${ROOT_DIR}`,
         `data dir   ${env.DATA_DIR} (${fs.existsSync(env.DATA_DIR) ? 'present' : 'missing'})`,
-        `seed file  ${path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')} (${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : 'missing'})`,
+        `seed file  ${path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')} (${fs.existsSync(path.join(env.DATA_DIR, 'seed/tracker-rows.tsv')) ? 'present' : `missing${globalThis.__CARTIFM_SEED_TSV__ ? ' — embedded snapshot in use' : ''}`})`,
         `db         ${env.DB_PATH} (${fs.existsSync(env.DB_PATH) ? 'written' : 'not created'})`,
         `upload dir ${env.UPLOAD_DIR}`,
         `catalog    ${JSON.stringify(catalogStats())}`,
