@@ -38,6 +38,11 @@ jobs:
           # A push run has no inputs, so the first non-comment line of the trigger file can
           # carry the target origin (handy for preview deployments).
           BASE="${INPUT_BASE}"
+          # A push to main is the production deploy, so probe production there; a branch push
+          # reads its target (usually a preview alias) from the trigger file.
+          if [ -z "$BASE" ] && [ "${GITHUB_REF_NAME}" = "main" ]; then
+            BASE="https://cartifm-praalzzzzs-projects.vercel.app"
+          fi
           if [ -z "$BASE" ] && [ -f scripts/probe-trigger.txt ]; then
             BASE=$(grep -m1 -E '^https://' scripts/probe-trigger.txt || true)
           fi

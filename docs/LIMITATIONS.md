@@ -10,21 +10,25 @@ build; anything that works is listed in the README table instead.
   and `v0.5.1` adds the first-run server picker. It is not code-signed, so SmartScreen asks for
   "More info → Run anyway". Signing needs `WINDOWS_CERTIFICATE_BASE64` +
   `WINDOWS_CERTIFICATE_PASSWORD`, which require a purchased certificate.
-* **No `.ipa` exists.** No Apple Developer certificate, provisioning profile or team id is
-  available, and an `.xcarchive` is not an `.ipa`. `ios-release.yml` archives on `macos-latest`
-  and ships an unsigned, explicitly non-installable archive unless the five signing secrets are
-  present. Nothing here should be read as an installable iOS build.
+* **iOS: an unsigned `.ipa` is produced; it still has to be signed with your Apple ID.**
+  `ios-release.yml` packages `CartiFM_<version>_UNSIGNED.ipa` — a genuine IPA container
+  (`Payload/App.app`, `Info.plist` verified, stale `_CodeSignature` and
+  `embedded.mobileprovision` stripped, SHA-256 written) next to the `.xcarchive`. iOS refuses to
+  install it until it is re-signed for a device, which Sideloadly/AltStore do with a free Apple ID
+  and no Mac (7-day certificate). No Apple Developer certificate, provisioning profile or team id
+  exists in this project, so a *signed* `.ipa` — the only kind that installs straight from a file
+  — cannot be produced here. That is the honest ceiling without the account owner's credentials.
 * The desktop client needs a reachable API origin (`VITE_API_BASE` at build time, overridable at
   runtime from the first-run gate and Account → Server). It does not embed a Node runtime or a
   local database.
 * **Hosted Vercel deployment is a demo tier.** SQLite lives on `/tmp` and is re-seeded per
   instance, so accounts, likes, playlists and admin edits are not durable; Socket.io (Jam) does
   not work on a serverless function and the Jam page says so. Use Docker for a real instance.
-* **Vercel Authentication is on for this account.** The team default
-  `all_except_custom_domains` puts every `*.vercel.app` URL behind a Vercel login, production
-  included. It is a project setting (`ssoProtection`): disable it in Settings → Deployment
-  Protection, or attach a custom domain. Until then the hosted URL is only usable by the Vercel
-  account that owns it, and no API client (desktop, iOS, curl) can authenticate through it.
+* **Deployment protection is off; the demo tier has no durable storage.** Anyone can open the
+  hosted URL and sign up, and `GET /api/health` answers anonymously. But the function's SQLite file
+  lives on `/tmp`, so a recycled instance re-seeds the catalog and loses accounts, likes,
+  playlists and admin edits. Signups are therefore "real while the instance lives", not permanent
+  accounts. Docker/bare Node is the only topology with durable data.
 * PWA install works (manifest + service worker), but iOS Safari gives PWAs a smaller storage
   quota than the native build and can evict the offline cache under pressure.
 

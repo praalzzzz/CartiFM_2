@@ -1,6 +1,6 @@
 {
   "name": "@cartifm/mobile",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "private": true,
   "description": "CartiFM iOS wrapper (Capacitor) with native background audio and lock-screen controls",
   "type": "module",

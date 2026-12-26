@@ -94,19 +94,40 @@ curl -fsS http://127.0.0.1:4000/api/health
   | Read-only browsing, audio proxying, accounts (stateless JWT) | Jam (Socket.io) needs a long-lived process — the UI shows an explicit "realtime link unavailable" banner |
   | Owner claim, catalog browsing, downloads of authorised audio | Server-side uploads/`/media` are ephemeral, no persistent disk |
 
-  > **Deployment Protection:** new projects inherit the team default
+  > **Deployment Protection must stay off.** New projects inherit the team default
   > `defaultDeploymentProtection.ssoProtection = all_except_custom_domains`, which puts every
-  > `*.vercel.app` URL (production included) behind Vercel Authentication. Visitors — and the
-  > desktop/mobile shells, which have no Vercel session — get the Vercel login page instead of
-  > the app. Turn it off in **Project → Settings → Deployment Protection → Vercel
-  > Authentication → Disabled**, or attach a custom domain (custom domains are exempt). The
-  > REST API field is `ssoProtection: null` on `PATCH /v9/projects/{id}`; the connector used to
-  > create this deployment does not expose it, so it is the one step that cannot be automated
-  > from a shell.
+  > `*.vercel.app` URL (production included) behind Vercel Authentication. On this project it is
+  > disabled, so anyone can open the site and the API answers anonymously — verify with
+  > `curl -s -o /dev/null -w '%{http_code}' https://<origin>/api/health` → `200`. If you fork the
+  > project and keep the default, visitors (and the desktop/iOS shells, which have no Vercel
+  > session) get the Vercel login page instead of the app; turn it off in **Project → Settings →
+  > Deployment Protection → Vercel Authentication → Disabled**.
+
+  **Function bundling.** `vercel.json`'s `buildCommand` runs `npm run build -w @cartifm/web` and
+  then `node scripts/build-serverless.mjs`, which writes `api/_bundle.mjs` (esbuild, all deps
+  inlined, `node:` builtins external, `createRequire` shim for CJS, seed TSV baked in as
+  `globalThis.__CARTIFM_SEED_TSV__`). `api/index.ts` imports that file at runtime and
+  `includeFiles: "api/_bundle.mjs"` copies it into the function. Two failure modes this avoids:
+
+  * *Vercel does not compile TS outside the function directory* — importing
+    `../apps/api/src/index.ts` (statically or dynamically) reaches the lambda as an unresolved
+    specifier and the invocation dies at module load. Symptom: `500` on every route with
+    `Cannot find module '/var/task/apps/api/src/index.ts'`.
+  * *`includeFiles` takes one glob string, not an array* — the schema rejects
+    `["api/_bundle.mjs", "data/seed/**"]` with `functions.api/index.ts.includeFiles should be
+    string`. Since the catalog cannot rely on copied data, the seed snapshot is embedded.
+
+  Also required: the function root (`/var/task`) is **read-only**. `env.ts` treats an unwritable
+  `data/` as a warning, not a crash (an unconditional `mkdirSync` produced
+  `EROFS: mkdir '/var/task/data'`).
 
   Deploy it yourself with `vercel --prod` (or import the repo in the Vercel dashboard). Set
   `JWT_SECRET` (required in production), `DB_PATH=/tmp/cartifm.db`, `UPLOAD_DIR=/tmp/uploads`,
-  `CARTIFM_ROOT=/var/task`, and optionally `OWNER_SETUP_TOKEN` to claim the Owner account.
+  `CARTIFM_ROOT=/var/task`, `OWNER_USERNAME=prlz` and `OWNER_BOOTSTRAP_PASSWORD` (boot-time owner
+  provisioning — see the README). Optional: `OWNER_SETUP_TOKEN` for the older one-time claim flow.
+  After deploying, check `GET /api/_diag?format=text` and run
+  `BASE_URL=https://<origin> node scripts/e2e/live-check.mjs`.
+
   For a durable, full-featured instance (Jam, persistent accounts, admin edits) use Docker or
   bare Node below and point `VITE_API_BASE` at it.
 
