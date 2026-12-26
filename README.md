@@ -19,21 +19,22 @@ iOS (Capacitor)   ─┘                    └─ socket.io (Jam)
 
 | Target | Where | State |
 | --- | --- | --- |
-| Hosted web app | <https://cartifm-praalzzzzs-projects.vercel.app> | Deployed from `main`: static SPA + `/api/*` in a Node function. **Serverless demo tier** — see the caveats below |
+| Hosted web app | <https://cartifm-praalzzzzs-projects.vercel.app> | Deployed from `main`: static SPA + `/api/*` in a Node function. Public (deployment protection off), 99 songs / 125 versions / 122 sources. **Serverless demo tier** — see the caveats below |
 | Windows installer | [Releases → `v0.5.1`](https://github.com/praalzzzz/CartiFM_2/releases) — `CartiFM_0.5.1_x64-setup.exe` (+ `.msi`) | Built by `windows-release.yml` on a `windows-latest` runner, SHA-256 published. Unsigned (no certificate) → SmartScreen warning |
-| iOS | `ios-release.yml` | Signed `.ipa` needs Apple signing secrets; without them the workflow ships an unsigned `.xcarchive` that is **not installable** |
+| iOS | `ios-release.yml` | Builds `CartiFM_<version>_UNSIGNED.ipa` — a real IPA container that must be re-signed with your own Apple ID (Sideloadly/AltStore) before it installs. With the five signing secrets it emits a signed `.ipa` instead |
 | Full instance (Jam, persistence, uploads) | `docker compose up -d --build` (below) | Only topology where every feature works: Socket.io and a writable SQLite file |
 
-**The hosted URL may ask you to sign in to Vercel.** The Vercel account's team default is
-`Vercel Authentication: all_except_custom_domains`, which protects every `*.vercel.app`
-hostname, production included. That is a project setting, not app code:
+**The hosted URL is public.** Deployment protection is off, so anyone can open it and sign up;
+`GET /api/health` from an anonymous client returns 200. If a fork re-enables
+`Settings → Deployment Protection → Vercel Authentication`, every route (including the API) starts
+answering with a Vercel login redirect — that is the platform, not the app.
 
-* Project → **Settings → Deployment Protection → Vercel Authentication → Disabled**, or
-* attach a custom domain (custom domains are exempt from the default).
-
-Until then the hosted URL is usable by the Vercel account that owns it, and everyone else gets
-the Vercel login page. The desktop/mobile shells cannot pass that wall either, which is why they
-ship with a server picker (§6).
+**Owner login on the hosted site:** username `prlz`, password set by the deployment's
+`OWNER_BOOTSTRAP_PASSWORD` variable. The boot step ensures that account exists with the owner role
+(and re-creates it after the demo tier re-seeds SQLite). `GET /api/auth/owner/status` reports
+`{"claimed":true,"bootstrapPasswordVerified":true}` when the wiring is correct — it verifies the
+configured password against the stored hash server-side, so the deployment can be checked without
+passing the password around.
 
 ---
 
@@ -151,23 +152,55 @@ Full steps, backups and a sync cron: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ### Vercel (serverless demo tier)
 
-`vercel.json` + `api/index.ts` are included, so the repo deploys to Vercel with no extra work:
-the SPA is served statically and `/api/*` is forwarded into the same Express app inside a Node
-function.
+`vercel.json` + `api/` are included, so the repo deploys to Vercel with no extra work: the SPA is
+served statically and `/api/*` is forwarded into the same Express app inside a Node function.
 
 ```bash
 vercel --prod        # or import the repo in the Vercel dashboard
 ```
 
+**How the function is built (this is the part that bites).** Vercel's Node builder does not compile
+TypeScript that lives outside the function directory, and it does not follow a dynamic import, so
+`import('../apps/api/src/index.ts')` used to reach the lambda as an unresolved runtime specifier:
+
+```
+Cannot find module '/var/task/apps/api/src/index.ts' imported from /var/task/api/index.js
+```
+
+The build therefore produces one self-contained ESM file:
+
+```bash
+npm run build:serverless     # scripts/build-serverless.mjs → api/_bundle.mjs (~2.4 MB)
+```
+
+esbuild inlines Express and every dependency, keeps `node:` builtins external, adds a
+`createRequire` shim for CJS packages, and bakes `data/seed/tracker-rows.tsv` into the bundle as
+`globalThis.__CARTIFM_SEED_TSV__` (Vercel accepts a single `includeFiles` glob, so the catalog must
+not depend on it). `vercel.json` runs that script inside `buildCommand` and lists
+`api/_bundle.mjs` in `includeFiles`; `api/index.ts` imports it at runtime and returns a 503 with
+the exact cause if it is ever missing.
+
 Required environment variables: `JWT_SECRET`, `DB_PATH=/tmp/cartifm.db`,
-`UPLOAD_DIR=/tmp/uploads`, `CARTIFM_ROOT=/var/task`. Optional: `OWNER_SETUP_TOKEN` (claim the
-Owner account), `PUBLIC_WEB_URL`, `CORS_ORIGINS`.
+`UPLOAD_DIR=/tmp/uploads`, `CARTIFM_ROOT=/var/task`, `OWNER_USERNAME=prlz`,
+`OWNER_BOOTSTRAP_PASSWORD` (creates/promotes the Owner at boot). Optional: `OWNER_SETUP_TOKEN`
+(the older one-time claim token), `PUBLIC_WEB_URL`, `CORS_ORIGINS`.
+
+Two diagnostics, both safe to expose:
+
+* `GET /api/_diag` — HTML; `?format=text` for plain text. Node version, resolved paths, whether the
+  seed/db/uploads are present, catalog counts, owner wiring, and the boot step that threw. Always
+  answers 200, because proxies throw away 5xx bodies.
+* `GET /api/health` — version + catalog stats.
+
+The read-only root (`/var/task`) is not an error: `data/` cannot be created there, the seed comes
+from the bundle, and the SQLite file plus uploads live under `/tmp`.
 
 What the demo tier changes — stated plainly:
 
-* SQLite runs on `/tmp` and is re-seeded from `data/seed/tracker-rows.tsv` per instance, so
-  browsing, playback, search, Wrapped and the Owner claim work, but **accounts, likes, playlists
-  and admin edits are not durable**. Use Docker/bare Node for real persistence.
+* SQLite runs on `/tmp` and is re-seeded from the embedded snapshot per instance, so browsing,
+  playback, search, Wrapped, signup/login and the Owner account work, but **accounts, likes,
+  playlists and admin edits can disappear when an instance is recycled** (a cold start re-seeds and
+  the next instance starts clean). Use Docker/bare Node for real persistence.
 * **Jam does not work**: Socket.io needs a long-lived process. The Jam page reports the missing
   realtime link instead of pretending to sync.
 * Uploaded media (`/media`) and generated artwork uploads are ephemeral.
@@ -267,6 +300,23 @@ npm run typecheck:all          # tsc --noEmit for api + web
 `probe.mjs` covers auth, likes, playlists, history, wrapped, recommendations, integrations,
 the whole owner console and the permission boundaries (non-staff get 403, owner role cannot be
 assigned to anyone, self-elevation blocked, accounts deletable).
+
+Against a **deployed** origin (this is what catches platform-only breakage — bundling, read-only
+roots, rewrites, env wiring):
+
+```bash
+BASE_URL=https://cartifm-praalzzzzs-projects.vercel.app node scripts/e2e/live-check.mjs
+BASE_URL=https://cartifm-praalzzzzs-projects.vercel.app node scripts/checks/mobile-layout.mjs --shots shots
+```
+
+`live-check` walks the visitor path over the public internet: health + real catalog rows, signup,
+session, self-elevation boundary, owner wiring, wrong-password rejection, an owner-only endpoint and
+its 403 for a member, login round-trip, anonymous session, SPA shell. `mobile-layout` drives
+Chromium at 320/360/390 px, landscape and desktop, and fails on base type under 14 px, horizontal
+overflow, sub-40 px tap targets or runtime errors (needs `playwright` + its browser).
+
+Both run in CI: **Actions → Probe deployment** (also publishes the raw `/api/health` and
+`/api/_diag` bodies as an annotation) and **Actions → Mobile layout** (screenshots as an artifact).
 
 ## 9. Layout
 

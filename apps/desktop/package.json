@@ -1,6 +1,6 @@
 {
   "name": "@cartifm/desktop",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "private": true,
   "description": "CartiFM desktop shell \u2014 Tauri v2 with native Discord RPC, tray transport and media keys",
   "type": "module",

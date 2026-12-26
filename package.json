@@ -1,7 +1,7 @@
 {
   "name": "cartifm",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.2",
   "description": "CartiFM \u2014 a full-stack music streaming platform for Playboi Carti's catalog, eras and unreleased archive.",
   "license": "UNLICENSED",
   "workspaces": [
