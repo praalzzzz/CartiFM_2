@@ -993,3 +993,31 @@ input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border: 0; bo
   transition: width 180ms var(--ease);
 }
 .track-row .idx svg { display: block; margin-left: auto; }
+
+/* native shell: first-run server picker (see components/ServerGate.tsx) */
+.server-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+.server-gate-card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 10px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.server-gate-card h1 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.server-gate-card code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  font-size: 12px;
+}
