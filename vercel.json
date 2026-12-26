@@ -2,11 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --ignore-scripts --no-audit --no-fund && node scripts/generate-icons.mjs && node scripts/generate-era-art.mjs",
-  "buildCommand": "npm run build -w @cartifm/web",
+  "buildCommand": "npm run build -w @cartifm/web && node scripts/build-serverless.mjs",
   "outputDirectory": "apps/web/dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "data/seed/**",
+      "includeFiles": [
+        "api/_bundle.mjs",
+        "data/seed/**"
+      ],
       "memory": 1024,
       "maxDuration": 30
     },

@@ -116,42 +116,9 @@ app.use('/api/integrations', integrationRoutes);
 app.use('/api', catalogRoutes);
 app.use('/api', libraryRoutes);
 
-// Static artwork + uploads
-const artDirs = [path.join(ROOT_DIR, 'apps/web/public/art'), path.join(ROOT_DIR, 'apps/web/dist/art')];
-for (const dir of artDirs) {
-  if (fs.existsSync(dir)) app.use('/art', express.static(dir, { maxAge: '7d', extensions: ['svg', 'png', 'jpg', 'webp'] }));
-}
-app.use('/media', express.static(env.UPLOAD_DIR, { maxAge: '1d' }));
-
-// SPA
-const webDist = path.join(ROOT_DIR, 'apps/web/dist');
-if (fs.existsSync(path.join(webDist, 'index.html'))) {
-  app.use(express.static(webDist, { maxAge: '1h', index: false }));
-  app.get(/^(?!\/api|\/socket\.io|\/art|\/media).*/, (_req, res) => {
-    res.sendFile(path.join(webDist, 'index.html'));
-  });
-} else {
-  app.get('/', (_req, res) => {
-    res.type('html').send(
-      `<!doctype html><html><body style="font-family:system-ui;background:#0a0a0b;color:#f5f5f5;padding:40px">
-        <h1>CartiFM API</h1><p>The API is running, but the web client has not been built yet.</p>
-        <p>Run <code>npm run build</code> (production) or <code>npm run dev:web</code> (development, http://localhost:5173).</p>
-        <p><a style="color:#ff2d2d" href="/api/health">/api/health</a></p></body></html>`,
-    );
-  });
-}
-
-app.use((req, res) => {
-  if (req.path.startsWith('/api')) return res.status(404).json({ error: 'Not found' });
-  res.status(404).send('Not found');
-});
-
-app.use((error: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('[cartifm] error', req.method, req.path, error?.message ?? error);
-  if (res.headersSent) return;
-  res.status(error?.status ?? 500).json({ error: error?.message ?? 'Internal server error' });
-});
-
+// --- boot + ops diagnostics --------------------------------------------------
+// Registered before the SPA/404 handlers: Express matches in order, so a catch-all 404 above
+// this route would swallow /api/_diag exactly when it is needed most.
 // Journal the boot once so the console shows a sync row for first start.
 if (!SERVERLESS) registerJamSockets(io);
 
@@ -243,8 +210,46 @@ app.get(['/api/_diag', '/_diag'], (req, res) => {
   });
 });
 
+
+// Static artwork + uploads
+const artDirs = [path.join(ROOT_DIR, 'apps/web/public/art'), path.join(ROOT_DIR, 'apps/web/dist/art')];
+for (const dir of artDirs) {
+  if (fs.existsSync(dir)) app.use('/art', express.static(dir, { maxAge: '7d', extensions: ['svg', 'png', 'jpg', 'webp'] }));
+}
+app.use('/media', express.static(env.UPLOAD_DIR, { maxAge: '1d' }));
+
+// SPA
+const webDist = path.join(ROOT_DIR, 'apps/web/dist');
+if (fs.existsSync(path.join(webDist, 'index.html'))) {
+  app.use(express.static(webDist, { maxAge: '1h', index: false }));
+  app.get(/^(?!\/api|\/socket\.io|\/art|\/media).*/, (_req, res) => {
+    res.sendFile(path.join(webDist, 'index.html'));
+  });
+} else {
+  app.get('/', (_req, res) => {
+    res.type('html').send(
+      `<!doctype html><html><body style="font-family:system-ui;background:#0a0a0b;color:#f5f5f5;padding:40px">
+        <h1>CartiFM API</h1><p>The API is running, but the web client has not been built yet.</p>
+        <p>Run <code>npm run build</code> (production) or <code>npm run dev:web</code> (development, http://localhost:5173).</p>
+        <p><a style="color:#ff2d2d" href="/api/health">/api/health</a></p></body></html>`,
+    );
+  });
+}
+
+app.use((req, res) => {
+  if (req.path.startsWith('/api')) return res.status(404).json({ error: 'Not found' });
+  res.status(404).send('Not found');
+});
+
+app.use((error: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[cartifm] error', req.method, req.path, error?.message ?? error);
+  if (res.headersSent) return;
+  res.status(error?.status ?? 500).json({ error: error?.message ?? 'Internal server error' });
+});
+
 const host = '0.0.0.0';
-if (SERVERLESS) {
+// CARTIFM_NO_LISTEN is set by the serverless wrapper when it imports the bundle as a library.
+if (SERVERLESS || process.env.CARTIFM_NO_LISTEN === '1') {
   // The platform owns the HTTP server; api/index.ts forwards requests into `app`.
   console.log(`[cartifm] serverless mode — catalog: ${catalogStats().songs} songs`);
 } else server.listen(env.PORT, host, () => {
